@@ -1,5 +1,5 @@
 const CONFIG = {
   url: "https://yuiswjflkiyjfonafkgb.supabase.co",
-  cle: "COLLER_ICI_LA_CLE_ANON_OU_PUBLISHABLE",
-  onesignal: "COLLER_ICI_L_APP_ID_ONESIGNAL"
+  cle: "sb_publishable_3__Y4l3kT37GnJdOfEDLCA_3lRQ1VQz",
+  onesignal: "n32qjjjukuhymqboawuyuy3m7"
 };
