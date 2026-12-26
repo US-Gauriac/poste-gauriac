@@ -1,0 +1,129 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Postes US Gauriac</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0d5c34"><link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--v:#0d5c34;--o:#f28c1b;--f:#fff;--c:#fff;--t:#14261c;--l:#cfdcd3;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--f:#0f1c15;--c:#182a20;--t:#eef5f0;--l:#335041}}
+body{margin:0;font:16px Barlow,sans-serif;background:var(--f);color:var(--t)}
+header{background:var(--v);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;border-bottom:5px solid var(--o)}
+h1,h2,h3{font-family:'Barlow Condensed',sans-serif;margin:0}h2{margin:22px 0 6px;font-size:26px}
+main{max-width:620px;margin:auto;padding:0 14px 90px}
+article{background:var(--c);border:1px solid var(--l);border-left:6px solid var(--v);border-radius:8px;padding:12px;margin:10px 0}
+article.ext{border-left-color:var(--l);opacity:.75}
+.p{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--l);padding:6px 0}
+button,input,select,textarea{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--l);padding:6px 12px;background:var(--c);color:var(--t);box-sizing:border-box}
+button{font-weight:600;cursor:pointer}.go{background:var(--o);border-color:var(--o);color:#14261c}
+input,textarea{width:100%;margin:5px 0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--c);border-top:1px solid var(--l);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0}nav .on{background:var(--v);color:#fff}
+.puces{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.puces button{padding:6px 10px;min-width:64px}
+.puces .mien{border:2px solid var(--v);background:#dcefe2;color:#0d5c34}.puces .pris{background:var(--l);opacity:.65}
+.lieu{font-size:13px;background:var(--l);border-radius:20px;padding:2px 8px}summary{min-height:32px;cursor:pointer}
+</style></head><body>
+<header><h1>US Gauriac, les postes du week-end</h1></header><main id="m">Chargement…</main><nav id="n"></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<script src="config.js"></script>
+<script>
+const db=supabase.createClient(CONFIG.url,CONFIG.cle), $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const jourFr=d=>new Date(d+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+let moi,vue='matchs',R=[],P=[],A=[],M=[];
+const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
+
+window.OneSignalDeferred=window.OneSignalDeferred||[];
+const base=location.pathname.replace(/[^/]*$/,'');
+OneSignalDeferred.push(o=>o.init({appId:CONFIG.onesignal,serviceWorkerPath:base.slice(1)+'OneSignalSDKWorker.js',serviceWorkerParam:{scope:base}}));
+
+async function charger(){
+  const {data:{user}}=await db.auth.getUser();
+  if(!user) return connexion();
+  moi=ok(await db.from('membres').select().eq('id',user.id).single());
+  if(!moi.actif){$('m').innerHTML='<h2>Compte en attente</h2><p>Un responsable du club doit valider votre inscription.</p><button onclick="sortir()">Se déconnecter</button>';return}
+  const hier=new Date(Date.now()-864e5).toISOString().slice(0,10);
+  [R,P,A,M]=(await Promise.all([
+    db.from('rencontres').select().gte('jour',hier).order('jour').order('domicile',{ascending:false}).order('heure'),
+    db.from('postes').select().order('ordre'),
+    db.from('affectations').select(),
+    db.from('membres').select().order('nom')])).map(ok);
+  afficher();
+}
+function connexion(){
+  $('n').innerHTML='';
+  $('m').innerHTML=`<h2>Connexion</h2><input id="nom" placeholder="Prénom et nom (inscription seulement)"><input id="mail" type="email" placeholder="Adresse e-mail"><input id="mdp" type="password" placeholder="Mot de passe (6 caractères minimum)"><button class="go" onclick="entrer(0)">Se connecter</button> <button onclick="entrer(1)">Créer mon compte</button>`;
+}
+async function entrer(nouveau){
+  const c={email:$('mail').value.trim(),password:$('mdp').value};
+  if(nouveau&&!$('nom').value.trim()) return alert('Indiquez votre prénom et votre nom.');
+  ok(nouveau?await db.auth.signUp({...c,options:{data:{nom:$('nom').value}}}):await db.auth.signInWithPassword(c));
+  charger();
+}
+async function sortir(){await db.auth.signOut();location.reload()}
+
+const COURT={arbitre:'Arb.',emarque:'Marq.',chrono:'Chrono',delegue:'Salle',buvette:'Buvette'}, ouverts=new Set();
+function carte(r){
+  const titre=`<h3>${esc(r.heure?.slice(0,5))} ${esc(r.categorie)} contre ${esc(r.adversaire)} <span class="lieu">${r.domicile?'Domicile':'Extérieur'}</span></h3>`;
+  if(!r.domicile) return `<article class="ext">${titre}</article>`;
+  let boutons='', detail='';
+  for(const p of P){
+    const l=A.filter(a=>a.rencontre_id==r.id&&a.poste==p.code).sort((x,y)=>x.membre_id.localeCompare(y.membre_id));
+    const noms=l.map(a=>M.find(x=>x.id==a.membre_id)?.nom);
+    const mien=l.findIndex(a=>a.membre_id==moi.id);
+    detail+=`<div class="p"><div><b>${p.libelle}</b> ${l.length}/${p.places}</div><div>${esc(noms.join(', ')||'À pourvoir')}</div></div>`;
+    const separes=p.code=='arbitre';
+    for(let i=0;i<(separes?p.places:1);i++){
+      const lib=COURT[p.code]+(separes?i+1:'');
+      const moiIci=separes?mien==i:mien>=0;
+      const pris=separes?l.length>i:l.length>=p.places;
+      if(moiIci) boutons+=`<button class="mien" onclick="poste(${r.id},'${p.code}',0)">✓ ${lib}</button>`;
+      else if(separes&&mien>=0&&!pris) boutons+=`<button onclick="alert('Vous êtes déjà inscrit comme arbitre sur ce match.')">${lib}</button>`;
+      else if(pris) boutons+=`<button class="pris" onclick="qui(${r.id},'${p.code}')">${lib}</button>`;
+      else boutons+=`<button onclick="poste(${r.id},'${p.code}',1)">${lib}</button>`;
+    }
+  }
+  return `<article>${titre}<div class="puces">${boutons}</div><details ${ouverts.has(r.id)?'open':''} ontoggle="this.open?ouverts.add(${r.id}):ouverts.delete(${r.id})"><summary>Voir les noms</summary>${detail}<button onclick="partager(${r.id})">Partager la composition</button></details></article>`;
+}
+function qui(id,code){
+  const n=A.filter(a=>a.rencontre_id==id&&a.poste==code).map(a=>M.find(x=>x.id==a.membre_id)?.nom).join(', ');
+  alert(n?'Inscrit(s) : '+n:'Personne pour le moment');
+}
+function liste(l){let j='';return l.map(r=>(r.jour!=j?`<h2>${jourFr(j=r.jour)}</h2>`:'')+carte(r)).join('')||'<p>Aucun match à afficher.</p>'}
+async function poste(id,code,prendre){
+  const x={rencontre_id:id,poste:code,membre_id:moi.id};
+  if(!prendre&&!confirm('Vous retirer de ce poste ?'))return;
+  const r=prendre?await db.from('affectations').insert(x):await db.from('affectations').delete().match(x);
+  if(r.error)alert(r.error.message); charger();
+}
+function partager(id){
+  const r=R.find(x=>x.id==id);
+  const text=`${r.categorie} contre ${r.adversaire}, ${jourFr(r.jour)} ${r.heure?.slice(0,5)||''}\n`+P.map(p=>p.libelle+' : '+(A.filter(a=>a.rencontre_id==id&&a.poste==p.code).map(a=>M.find(x=>x.id==a.membre_id)?.nom).join(', ')||'à pourvoir')).join('\n');
+  navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>alert('Composition copiée'));
+}
+async function afficher(){
+  $('n').innerHTML=[['matchs','Matchs'],['miens','Mes postes'],['club',moi.admin?'Espace club':'Mon compte']].map(([k,t])=>`<button class="${vue==k?'on':''}" onclick="vue='${k}';afficher()">${t}</button>`).join('');
+  if(vue=='matchs') return $('m').innerHTML=liste(R);
+  if(vue=='miens') return $('m').innerHTML=liste(R.filter(r=>A.some(a=>a.rencontre_id==r.id&&a.membre_id==moi.id)));
+  let h=`<h2>Mon compte</h2><p>${esc(moi.nom)}</p><button class="go" onclick="OneSignalDeferred.push(o=>o.Notifications.requestPermission())">Activer les notifications</button> <button onclick="sortir()">Se déconnecter</button>`;
+  if(moi.admin){
+    const J=ok(await db.from('journal').select().order('id',{ascending:false}).limit(20));
+    h+='<h2>Inscriptions à valider</h2>'+M.filter(x=>!x.actif).map(x=>`<div class="p">${esc(x.nom)}<button onclick="valider('${x.id}')">Valider</button></div>`).join('')
+    +'<h2>Ajouter des matchs</h2><p>Une ligne par match : date ; heure ; catégorie ; adversaire ; D ou E</p><textarea id="imp" rows="5" placeholder="09/01/2027;14:00;U13;Nom du club;D"></textarea><button class="go" onclick="importer()">Ajouter les matchs</button>'
+    +'<h2>Participation</h2>'+M.filter(x=>x.actif).map(x=>[x.nom,A.filter(a=>a.membre_id==x.id).length]).sort((a,b)=>b[1]-a[1]).map(([n,c])=>`<div class="p">${esc(n)}<b>${c} poste(s)</b></div>`).join('')
+    +'<h2>Derniers mouvements</h2>'+J.map(x=>`<div class="p">${esc(x.texte)}</div>`).join('');
+  }
+  $('m').innerHTML=h;
+}
+async function valider(id){ok(await db.from('membres').update({actif:true}).eq('id',id));charger()}
+async function importer(){
+  const lignes=[];
+  for(const l of $('imp').value.split('\n').filter(s=>s.trim())){
+    const [d,heure,categorie,adversaire,lieu]=l.split(';').map(s=>s.trim());
+    const x=d.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);
+    if(!x||!adversaire||!/^[DE]$/i.test(lieu))return alert('Ligne à corriger : '+l);
+    lignes.push({jour:`${x[3]}-${x[2]}-${x[1]}`,heure:heure||null,categorie,adversaire,domicile:lieu.toUpperCase()=='D'});
+  }
+  ok(await db.from('rencontres').insert(lignes));alert(lignes.length+' match(s) ajouté(s)');charger();
+}
+charger();
+</script></body></html>
