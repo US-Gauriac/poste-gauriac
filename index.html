@@ -1,3 +1,6 @@
+
+Index
+ · HTML
 <!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Postes US Gauriac</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0d5c34"><link rel="apple-touch-icon" href="icon-192.png">
@@ -32,11 +35,11 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const jourFr=d=>new Date(d+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
 let moi,vue='matchs',R=[],P=[],A=[],M=[];
 const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
-
+ 
 window.OneSignalDeferred=window.OneSignalDeferred||[];
 const base=location.pathname.replace(/[^/]*$/,'');
 OneSignalDeferred.push(o=>o.init({appId:CONFIG.onesignal,serviceWorkerPath:base.slice(1)+'OneSignalSDKWorker.js',serviceWorkerParam:{scope:base}}));
-
+ 
 async function charger(){
   const {data:{user}}=await db.auth.getUser();
   if(!user) return connexion();
@@ -61,7 +64,7 @@ async function entrer(nouveau){
   charger();
 }
 async function sortir(){await db.auth.signOut();location.reload()}
-
+ 
 const COURT={arbitre:'Arb.',emarque:'Marq.',chrono:'Chrono',delegue:'Salle',buvette:'Buvette'}, ouverts=new Set();
 function carte(r){
   const titre=`<h3>${esc(r.heure?.slice(0,5))} ${esc(r.categorie)} contre ${esc(r.adversaire)} <span class="lieu">${r.domicile?'Domicile':'Extérieur'}</span></h3>`;
@@ -187,3 +190,4 @@ setInterval(actualiser,30000);
 document.addEventListener('visibilitychange',actualiser);
 charger();
 </script></body></html>
+ 
