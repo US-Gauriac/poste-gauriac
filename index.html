@@ -20,12 +20,13 @@ nav button{flex:1;border:0}nav .on{background:var(--v);color:#fff}
 .puces{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.puces button{padding:6px 10px;min-width:64px}
 .puces .mien{border:2px solid var(--v);background:#dcefe2;color:#0d5c34}.puces .pris{background:var(--l);opacity:.65}
 .lieu{font-size:13px;background:var(--l);border-radius:20px;padding:2px 8px}summary{min-height:32px;cursor:pointer}
-dialog{width:min(92vw,420px);border:1px solid var(--l);border-radius:10px;background:var(--c);color:var(--t)}dialog select{width:100%}
+dialog{width:min(92vw,420px);border:1px solid var(--l);border-radius:10px;background:var(--c);color:var(--t)}dialog select{width:100%;margin:5px 0}
 header{display:flex;align-items:center;gap:12px}header img{width:64px;height:64px;border-radius:12px;background:#fff;flex:none}
 button.aide,.puces button.aide{background:#f28c1b;border-color:#f28c1b;color:#14261c}.puces button.complet{opacity:.75}
 </style></head><body>
 <header><img src="logo.png" alt="Logo US Gauriac"><h1>US Gauriac, les postes du week-end</h1></header><main id="m">Chargement…</main><nav id="n"></nav>
 <dialog id="ai"><h2>Prendre ce poste</h2><p><button onclick="prendre(false)">Sans aide</button> <button class="aide" onclick="prendre(true)">Avec aide</button></p><button onclick="ai.close()">Annuler</button></dialog>
+<dialog id="de"><h2>Inscrire quelqu’un</h2><select id="d_m"></select><select id="d_p"></select><p><button class="go" onclick="attribuer()">Inscrire</button> <button onclick="de.close()">Fermer</button></p><div id="d_l"></div></dialog>
 <dialog id="ed"><h2>Modifier le match</h2><input id="e_j" type="date"><input id="e_h" type="time"><input id="e_c" placeholder="Catégorie"><input id="e_a" placeholder="Adversaire"><select id="e_d"><option value="1">Domicile</option><option value="0">Extérieur</option></select>
 <p><button class="go" onclick="enregistrer()">Enregistrer</button> <button onclick="ed.close()">Annuler</button></p><button onclick="supprimer()">Supprimer ce match</button></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -74,7 +75,7 @@ const COURT={arbitre:'Arb.',emarque:'Marq.',chrono:'Chrono',delegue:'Salle',buve
 const hfr=r=>r.heure&&!r.heure.startsWith('00:00')?r.heure.slice(0,5):'';
 function carte(r){
   const titre=`<h3>${esc(hfr(r)||'Horaire à confirmer')} · ${esc(r.categorie)} contre ${esc(r.adversaire)} <span class="lieu">${r.domicile?'Domicile':'Extérieur'}</span></h3>`;
-  const modif=moi.admin?`<button onclick="editer(${r.id})">Modifier le match</button>`:'';
+  const modif=moi.admin?`<button onclick="editer(${r.id})">Modifier le match</button>${r.domicile?` <button onclick="designer(${r.id})">Inscrire quelqu’un</button>`:''}`:'';
   if(!r.domicile) return `<article class="ext">${titre}${modif}</article>`;
   let boutons='', detail='';
   for(const p of P){
@@ -206,6 +207,28 @@ async function importerExcel(champ){
     alert('Import terminé.'); charger();
   }catch(e){alert('Import impossible : '+e.message)}
   finally{champ.value=''}
+}
+let match;
+function listeInscrits(){
+  $('d_l').innerHTML=A.filter(a=>a.rencontre_id==match).map(a=>`<div class="p">${esc(nom(a.membre_id))} : ${COURT[a.poste]}<button onclick="oter('${a.poste}','${a.membre_id}')">Retirer</button></div>`).join('');
+}
+function designer(id){
+  match=id; const r=R.find(x=>x.id==id);
+  $('d_m').innerHTML='<option value="">Choisir une personne</option>'+M.filter(x=>x.actif).map(x=>`<option value="${x.id}">${esc(x.nom)}</option>`).join('');
+  $('d_p').innerHTML=P.filter(p=>!(p.code=='arbitre'&&r.officiels)).map(p=>`<option value="${p.code}">${p.libelle}</option>`).join('');
+  listeInscrits(); $('de').showModal();
+}
+async function attribuer(){
+  if(!$('d_m').value) return alert('Choisissez une personne.');
+  const r=await db.from('affectations').insert({rencontre_id:match,poste:$('d_p').value,membre_id:$('d_m').value});
+  if(r.error) alert(r.error.code=='23505'?'Cette personne est déjà à ce poste.':r.error.message);
+  await charger(); listeInscrits();
+}
+async function oter(poste,membre_id){
+  if(!confirm('Retirer '+nom(membre_id)+' de ce poste ?'))return;
+  const r=await db.from('affectations').delete().match({rencontre_id:match,poste,membre_id});
+  if(r.error) alert(r.error.message);
+  await charger(); listeInscrits();
 }
 let edite;
 function editer(id){
