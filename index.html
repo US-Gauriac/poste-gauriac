@@ -1,3 +1,6 @@
+
+Index
+ · HTML
 <!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Postes US Gauriac</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0d5c34"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
@@ -25,6 +28,14 @@ header{display:flex;align-items:center;gap:12px}header img{width:64px;height:64p
 button.aide,.puces button.aide{background:#f28c1b;border-color:#f28c1b;color:#14261c}.puces button.complet{opacity:.75}
 .we{margin:30px 0 8px;border-bottom:4px solid var(--o);padding-bottom:4px;font:700 20px 'Barlow Condensed',sans-serif}
 h2.jour{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:var(--v);color:#fff;border-radius:8px;padding:8px 12px;margin:12px 0 6px;font-size:24px;text-transform:capitalize}
+article{border:2px solid var(--v);overflow:hidden}
+article h3{margin:-12px -12px 8px;padding:10px 12px;background:var(--v);color:#fff;font-size:20px}
+article .lieu{float:right;background:#fff;color:#0d5c34;font:700 14px Barlow,sans-serif;text-transform:uppercase;margin-left:8px}
+article .lieu::before{content:'🏠 '}
+article.ext{opacity:1;border:2px dashed #1d5fa8;background:rgba(29,95,168,.14)}
+article.ext h3{background:#1d5fa8;margin-bottom:0}
+article.ext .lieu{color:#1d5fa8}article.ext .lieu::before{content:'🚌 '}
+article.ext>button{margin-top:10px}
 </style></head><body>
 <header><img src="logo.png" alt="Logo US Gauriac"><h1>US Gauriac, les postes du week-end</h1></header><main id="m">Chargement…</main><nav id="n"></nav>
 <dialog id="ai"><h2>Prendre ce poste</h2><p><button onclick="prendre(false)">Sans aide</button> <button class="aide" onclick="prendre(true)">Avec aide</button></p><button onclick="ai.close()">Annuler</button></dialog>
@@ -42,11 +53,11 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const jourFr=d=>new Date(d+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
 let moi,vue='matchs',R=[],P=[],A=[],M=[];
 const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
-
+ 
 window.OneSignalDeferred=window.OneSignalDeferred||[];
 const base=location.pathname.replace(/[^/]*$/,'');
 OneSignalDeferred.push(o=>o.init({appId:CONFIG.onesignal,serviceWorkerPath:base.slice(1)+'OneSignalSDKWorker.js',serviceWorkerParam:{scope:base}}));
-
+ 
 async function charger(){
   const {data:{user}}=await db.auth.getUser();
   if(!user) return connexion();
@@ -72,7 +83,7 @@ async function entrer(nouveau){
   charger();
 }
 async function sortir(){if(window.OneSignal?.logout)await OneSignal.logout().catch(()=>{});await db.auth.signOut();location.reload()}
-
+ 
 const AIDE=['arbitre','emarque','chrono'], nom=id=>M.find(x=>x.id==id)?.nom;
 const COURT={arbitre:'Arb.',emarque:'Marq.',chrono:'Chrono',delegue:'Salle',buvette:'Buvette'}, ouverts=new Set();
 const hfr=r=>r.heure&&!r.heure.startsWith('00:00')?r.heure.slice(0,5):'';
@@ -344,3 +355,4 @@ setInterval(actualiser,30000);
 document.addEventListener('visibilitychange',actualiser);
 charger();
 </script></body></html>
+ 
