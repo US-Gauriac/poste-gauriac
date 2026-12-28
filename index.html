@@ -34,10 +34,12 @@ article.ext{opacity:1;border:2px dashed #1d5fa8;background:rgba(29,95,168,.14)}
 article.ext h3{background:#1d5fa8;margin-bottom:0}
 article.ext .lieu{color:#1d5fa8}article.ext .lieu::before{content:'🚌 '}
 article.ext>button{margin-top:10px}
+#d_al input{width:auto;min-height:0;margin-right:8px;transform:scale(1.4)}#d_al{display:block;padding:8px 4px}#d_al[hidden]{display:none}
+.mon .quand{font:700 18px 'Barlow Condensed',sans-serif}.mon .quoi{font:700 30px 'Barlow Condensed',sans-serif}.mon button{margin-top:10px}
 </style></head><body>
 <header><img src="logo.png" alt="Logo US Gauriac"><h1>US Gauriac, les postes du week-end</h1></header><main id="m">Chargement…</main><nav id="n"></nav>
 <dialog id="ai"><h2>Prendre ce poste</h2><p><button onclick="prendre(false)">Sans aide</button> <button class="aide" onclick="prendre(true)">Avec aide</button></p><button onclick="ai.close()">Annuler</button></dialog>
-<dialog id="de"><h2>Inscrire quelqu’un</h2><select id="d_m"></select><select id="d_p"></select><p><button class="go" onclick="attribuer()">Inscrire</button> <button onclick="de.close()">Fermer</button></p><div id="d_l"></div></dialog>
+<dialog id="de"><h2>Inscrire quelqu’un</h2><select id="d_m"></select><select id="d_p" onchange="caseAide()"></select><label id="d_al"><input type="checkbox" id="d_a"> Avec demande d’aide</label><p><button class="go" onclick="attribuer()">Inscrire</button> <button onclick="de.close()">Fermer</button></p><div id="d_l"></div></dialog>
 <dialog id="co"><h2>Gérer le compte</h2><p id="co_m"></p><input id="co_n" placeholder="Prénom et nom"><button class="go" onclick="renommer()">Enregistrer le nom</button><div id="co_a"></div><p><button onclick="co.close()">Fermer</button></p></dialog>
 <dialog id="ed"><h2>Modifier le match</h2><input id="e_j" type="date"><input id="e_h" type="time"><input id="e_c" placeholder="Catégorie"><input id="e_a" placeholder="Adversaire"><select id="e_d"><option value="1">Domicile</option><option value="0">Extérieur</option></select>
 <p><button class="go" onclick="enregistrer()">Enregistrer</button> <button onclick="ed.close()">Annuler</button></p><button onclick="supprimer()">Supprimer ce match</button></dialog>
@@ -159,10 +161,23 @@ function partager(id){
   const text=`${r.categorie} contre ${r.adversaire}, ${jourFr(r.jour)} ${hfr(r)||'(horaire à confirmer)'}\n`+P.map(p=>p.libelle+' : '+(p.code=='arbitre'&&r.officiels?'officiels':A.filter(a=>a.rencontre_id==id&&a.poste==p.code).map(a=>M.find(x=>x.id==a.membre_id)?.nom).join(', ')||'à pourvoir')).join('\n');
   navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>alert('Composition copiée'));
 }
+function mesPostes(){
+  let j='';
+  const h=R.map(r=>{
+    const miens=A.filter(a=>a.rencontre_id==r.id&&a.membre_id==moi.id);
+    if(!miens.length) return '';
+    let t=r.jour!=j?`<h2 class="jour">${jourFr(j=r.jour)}</h2>`:'';
+    return t+miens.map(a=>{
+      const aidant=A.find(x=>x.rencontre_id==r.id&&x.poste==a.poste&&x.aidant_de==moi.id);
+      const info=a.aidant_de?'Vous aidez '+nom(a.aidant_de):aidant?'Avec l’aide de '+nom(aidant.membre_id):a.aide?'Aide demandée, personne pour le moment':'';
+      return `<article class="mon"><div class="quand">${hfr(r)||'Horaire à confirmer'}</div><div class="quoi">${esc(P.find(p=>p.code==a.poste).libelle)}</div><div>${esc(r.categorie)} contre ${esc(r.adversaire)}</div>${info?`<div><b>${esc(info)}</b></div>`:''}<button onclick="poste(${r.id},'${a.poste}',0)">Me retirer</button></article>`}).join('');
+  }).join('');
+  return h||'<p>Vous n’avez pas encore de poste. Choisissez-en un dans l’onglet Matchs.</p>';
+}
 async function afficher(){
   $('n').innerHTML=[['matchs','Matchs'],['miens','Mes postes'],['club',moi.admin?'Espace club':'Mon compte']].map(([k,t])=>`<button class="${vue==k?'on':''}" onclick="vue='${k}';afficher()">${t}</button>`).join('');
   if(vue=='matchs') return $('m').innerHTML=liste(R);
-  if(vue=='miens') return $('m').innerHTML=liste(R.filter(r=>A.some(a=>a.rencontre_id==r.id&&a.membre_id==moi.id)));
+  if(vue=='miens') return $('m').innerHTML=mesPostes();
   let h=`<h2>Mon compte</h2><p>${esc(moi.nom)}</p><button class="go" onclick="OneSignalDeferred.push(o=>o.Notifications.requestPermission())">Activer les notifications</button> <button onclick="sortir()">Se déconnecter</button><input id="new" type="password" placeholder="Nouveau mot de passe (6 caractères minimum)"><button onclick="changer()">Changer mon mot de passe</button>`;
   if(moi.admin){
     const J=ok(await db.from('journal').select().order('id',{ascending:false}).limit(20));
@@ -232,18 +247,25 @@ async function importerExcel(champ){
   finally{champ.value=''}
 }
 let match;
+function caseAide(){const ok=AIDE.includes($('d_p').value);$('d_al').hidden=!ok;if(!ok)$('d_a').checked=false}
 function listeInscrits(){
-  $('d_l').innerHTML=A.filter(a=>a.rencontre_id==match).map(a=>`<div class="p">${esc(nom(a.membre_id))} : ${COURT[a.poste]}<button onclick="oter('${a.poste}','${a.membre_id}')">Retirer</button></div>`).join('');
+  $('d_l').innerHTML=A.filter(a=>a.rencontre_id==match).map(a=>`<div class="p">${esc(nom(a.membre_id))} : ${COURT[a.poste]}${a.aidant_de?' (aide)':a.aide?' (aide demandée)':''}<button onclick="oter('${a.poste}','${a.membre_id}')">Retirer</button></div>`).join('');
 }
 function designer(id){
   match=id; const r=R.find(x=>x.id==id);
   $('d_m').innerHTML='<option value="">Choisir une personne</option>'+M.filter(x=>x.actif).map(x=>`<option value="${x.id}">${esc(x.nom)}</option>`).join('');
   $('d_p').innerHTML=P.filter(p=>!(p.code=='arbitre'&&r.officiels)).map(p=>`<option value="${p.code}">${p.libelle}</option>`).join('');
-  listeInscrits(); $('de').showModal();
+  $('d_a').checked=false; caseAide(); listeInscrits(); $('de').showModal();
 }
 async function attribuer(){
   if(!$('d_m').value) return alert('Choisissez une personne.');
-  const r=await db.from('affectations').insert({rencontre_id:match,poste:$('d_p').value,membre_id:$('d_m').value});
+  const x={rencontre_id:match,poste:$('d_p').value,membre_id:$('d_m').value,aide:$('d_a').checked};
+  const l=A.filter(a=>a.rencontre_id==match&&a.poste==x.poste), tit=l.filter(a=>!a.aidant_de);
+  if(tit.length>=P.find(p=>p.code==x.poste).places){
+    const t=tit.find(t=>t.aide&&!l.some(a=>a.aidant_de==t.membre_id));
+    if(t){ if(!confirm('Inscrire '+nom(x.membre_id)+' pour aider '+nom(t.membre_id)+' ?'))return; x.aidant_de=t.membre_id; x.aide=false; }
+  }
+  const r=await db.from('affectations').insert(x);
   if(r.error) alert(r.error.code=='23505'?'Cette personne est déjà à ce poste.':r.error.message);
   await charger(); listeInscrits();
 }
