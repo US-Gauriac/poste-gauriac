@@ -1,0 +1,346 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Postes US Gauriac</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0d5c34"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--v:#0d5c34;--o:#f28c1b;--f:#fff;--c:#fff;--t:#14261c;--l:#cfdcd3;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--f:#0f1c15;--c:#182a20;--t:#eef5f0;--l:#335041}}
+body{margin:0;font:16px Barlow,sans-serif;background:var(--f);color:var(--t)}
+header{background:var(--v);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;border-bottom:5px solid var(--o)}
+h1,h2,h3{font-family:'Barlow Condensed',sans-serif;margin:0}h2{margin:22px 0 6px;font-size:26px}
+main{max-width:620px;margin:auto;padding:0 14px 90px}
+article{background:var(--c);border:1px solid var(--l);border-left:6px solid var(--v);border-radius:8px;padding:12px;margin:10px 0}
+article.ext{border-left-color:var(--l);opacity:.75}
+.p{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--l);padding:6px 0}
+button,input,select,textarea{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--l);padding:6px 12px;background:var(--c);color:var(--t);box-sizing:border-box}
+button{font-weight:600;cursor:pointer}.go{background:var(--o);border-color:var(--o);color:#14261c}
+input,textarea{width:100%;margin:5px 0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--c);border-top:1px solid var(--l);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0}nav .on{background:var(--v);color:#fff}
+.puces{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.puces button{padding:6px 10px;min-width:64px}
+.puces .mien{border:2px solid var(--v);background:#dcefe2;color:#0d5c34}.puces .pris{background:var(--l);opacity:.65}
+.lieu{font-size:13px;background:var(--l);border-radius:20px;padding:2px 8px}summary{min-height:32px;cursor:pointer}
+dialog{width:min(92vw,420px);border:1px solid var(--l);border-radius:10px;background:var(--c);color:var(--t)}dialog select{width:100%;margin:5px 0}
+header{display:flex;align-items:center;gap:12px}header img{width:64px;height:64px;border-radius:12px;background:#fff;flex:none}
+button.aide,.puces button.aide{background:#f28c1b;border-color:#f28c1b;color:#14261c}.puces button.complet{opacity:.75}
+.we{margin:30px 0 8px;border-bottom:4px solid var(--o);padding-bottom:4px;font:700 20px 'Barlow Condensed',sans-serif}
+h2.jour{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:var(--v);color:#fff;border-radius:8px;padding:8px 12px;margin:12px 0 6px;font-size:24px;text-transform:capitalize}
+</style></head><body>
+<header><img src="logo.png" alt="Logo US Gauriac"><h1>US Gauriac, les postes du week-end</h1></header><main id="m">Chargement…</main><nav id="n"></nav>
+<dialog id="ai"><h2>Prendre ce poste</h2><p><button onclick="prendre(false)">Sans aide</button> <button class="aide" onclick="prendre(true)">Avec aide</button></p><button onclick="ai.close()">Annuler</button></dialog>
+<dialog id="de"><h2>Inscrire quelqu’un</h2><select id="d_m"></select><select id="d_p"></select><p><button class="go" onclick="attribuer()">Inscrire</button> <button onclick="de.close()">Fermer</button></p><div id="d_l"></div></dialog>
+<dialog id="co"><h2>Gérer le compte</h2><p id="co_m"></p><input id="co_n" placeholder="Prénom et nom"><button class="go" onclick="renommer()">Enregistrer le nom</button><div id="co_a"></div><p><button onclick="co.close()">Fermer</button></p></dialog>
+<dialog id="ed"><h2>Modifier le match</h2><input id="e_j" type="date"><input id="e_h" type="time"><input id="e_c" placeholder="Catégorie"><input id="e_a" placeholder="Adversaire"><select id="e_d"><option value="1">Domicile</option><option value="0">Extérieur</option></select>
+<p><button class="go" onclick="enregistrer()">Enregistrer</button> <button onclick="ed.close()">Annuler</button></p><button onclick="supprimer()">Supprimer ce match</button></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script>
+const db=supabase.createClient(CONFIG.url,CONFIG.cle), $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const jourFr=d=>new Date(d+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+let moi,vue='matchs',R=[],P=[],A=[],M=[];
+const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
+
+window.OneSignalDeferred=window.OneSignalDeferred||[];
+const base=location.pathname.replace(/[^/]*$/,'');
+OneSignalDeferred.push(o=>o.init({appId:CONFIG.onesignal,serviceWorkerPath:base.slice(1)+'OneSignalSDKWorker.js',serviceWorkerParam:{scope:base}}));
+
+async function charger(){
+  const {data:{user}}=await db.auth.getUser();
+  if(!user) return connexion();
+  moi=ok(await db.from('membres').select().eq('id',user.id).single());
+  if(!moi.actif){$('m').innerHTML='<h2>Compte en attente</h2><p>Un responsable du club doit valider votre inscription.</p><button onclick="sortir()">Se déconnecter</button>';return}
+  OneSignalDeferred.push(o=>o.login(moi.id));
+  const hier=new Date(Date.now()-864e5).toISOString().slice(0,10);
+  [R,P,A,M]=(await Promise.all([
+    db.from('rencontres').select().gte('jour',hier).order('jour').order('domicile',{ascending:false}).order('heure'),
+    db.from('postes').select().order('ordre'),
+    db.from('affectations').select('*,rencontres!inner(jour)').gte('rencontres.jour',hier),
+    db.from('membres').select().order('nom')])).map(ok);
+  afficher();
+}
+function connexion(){
+  $('n').innerHTML='';
+  $('m').innerHTML=`<h2>Connexion</h2><input id="nom" placeholder="Prénom et nom (inscription seulement)"><input id="mail" type="email" placeholder="Adresse e-mail"><input id="mdp" type="password" placeholder="Mot de passe (6 caractères minimum)"><button class="go" onclick="entrer(0)">Se connecter</button> <button onclick="entrer(1)">Créer mon compte</button><p><button onclick="alert('Demandez à un responsable du club un mot de passe provisoire. Vous pourrez ensuite le changer dans Mon compte.')">Mot de passe oublié ?</button></p>`;
+}
+async function entrer(nouveau){
+  const c={email:$('mail').value.trim(),password:$('mdp').value};
+  if(nouveau&&!$('nom').value.trim()) return alert('Indiquez votre prénom et votre nom.');
+  ok(nouveau?await db.auth.signUp({...c,options:{data:{nom:$('nom').value}}}):await db.auth.signInWithPassword(c));
+  charger();
+}
+async function sortir(){if(window.OneSignal?.logout)await OneSignal.logout().catch(()=>{});await db.auth.signOut();location.reload()}
+
+const AIDE=['arbitre','emarque','chrono'], nom=id=>M.find(x=>x.id==id)?.nom;
+const COURT={arbitre:'Arb.',emarque:'Marq.',chrono:'Chrono',delegue:'Salle',buvette:'Buvette'}, ouverts=new Set();
+const hfr=r=>r.heure&&!r.heure.startsWith('00:00')?r.heure.slice(0,5):'';
+function carte(r){
+  const titre=`<h3>${esc(hfr(r)||'Horaire à confirmer')} · ${esc(r.categorie)} contre ${esc(r.adversaire)} <span class="lieu">${r.domicile?'Domicile':'Extérieur'}</span></h3>`;
+  const modif=moi.admin?`<button onclick="editer(${r.id})">Modifier le match</button>${r.domicile?` <button onclick="designer(${r.id})">Inscrire quelqu’un</button>`:''}`:'';
+  if(!r.domicile) return `<article class="ext">${titre}${modif}</article>`;
+  let boutons='', detail='';
+  for(const p of P){
+    const l=A.filter(a=>a.rencontre_id==r.id&&a.poste==p.code).sort((x,y)=>x.membre_id.localeCompare(y.membre_id));
+    const tit=l.filter(a=>!a.aidant_de), aidant=t=>l.find(a=>a.aidant_de==t.membre_id);
+    const deja=l.some(a=>a.membre_id==moi.id), separes=p.code=='arbitre';
+    if(separes&&r.officiels){
+      detail+=`<div class="p"><b>${p.libelle}</b><div>Arbitres officiels</div></div>`;
+      for(let i=1;i<=p.places;i++) boutons+=`<button class="pris" disabled>Arb.${i} officiel</button>`;
+      continue;
+    }
+    const lignes=tit.map(t=>nom(t.membre_id)+(aidant(t)?', aidé par '+nom(aidant(t).membre_id):t.aide?' (aide demandée)':''));
+    detail+=`<div class="p"><div><b>${p.libelle}</b> ${tit.length}/${p.places}</div><div>${esc(lignes.join(' ; ')||'À pourvoir')}</div></div>`;
+    const bouton=(cls,lib,action)=>boutons+=`<button class="${cls}" onclick="${action}">${lib}</button>`;
+    const voir=`qui(${r.id},'${p.code}')`, retirer=`poste(${r.id},'${p.code}',0)`;
+    if(!AIDE.includes(p.code)){
+      if(deja) bouton('mien','✓ '+COURT[p.code],retirer);
+      else if(tit.length>=p.places) bouton('pris',COURT[p.code],voir);
+      else bouton('',COURT[p.code],`poste(${r.id},'${p.code}',1)`);
+      continue;
+    }
+    for(let i=0;i<(separes?p.places:1);i++){
+      const lib=COURT[p.code]+(separes?i+1:''), t=tit[i];
+      if(!t) bouton('',lib,deja?"alert('Vous êtes déjà inscrit à ce poste.')":`choisir(${r.id},'${p.code}')`);
+      else{
+        const h=aidant(t), mien=t.membre_id==moi.id||h?.membre_id==moi.id;
+        if(t.aide) bouton('aide'+(h?' complet':''),(mien?'✓ ':'')+lib+(h?' · 2':' · aide ?'),mien?retirer:h||deja?voir:`aider(${r.id},'${p.code}','${t.membre_id}')`);
+        else bouton(mien?'mien':'pris',(mien?'✓ ':'')+lib,mien?retirer:voir);
+      }
+    }
+  }
+  return `<article>${titre}<div class="puces">${boutons}</div><details ${ouverts.has(r.id)?'open':''} ontoggle="this.open?ouverts.add(${r.id}):ouverts.delete(${r.id})"><summary>Voir les noms</summary>${detail}<button onclick="partager(${r.id})">Partager la composition</button>${moi.admin?` <button onclick="officiels(${r.id},${!r.officiels})">${r.officiels?'Retirer les arbitres officiels':'Mettre des arbitres officiels'}</button>`:''}</details>${A.some(a=>a.rencontre_id==r.id&&a.membre_id==moi.id)?`${boutonAgenda(r)}`:''}${modif}</article>`;
+}
+async function officiels(id,oui){
+  if(oui&&!confirm('Mettre des arbitres officiels ? Les personnes inscrites à l’arbitrage sur ce match seront retirées.'))return;
+  const r=await db.from('rencontres').update({officiels:oui}).eq('id',id);
+  if(r.error)alert(r.error.message); charger();
+}
+let choix;
+function choisir(id,code){choix=[id,code];$('ai').showModal()}
+function prendre(aide){$('ai').close();inscrire({rencontre_id:choix[0],poste:choix[1],membre_id:moi.id,aide})}
+function aider(id,code,qui){if(confirm('Venir aider '+nom(qui)+' ?'))inscrire({rencontre_id:id,poste:code,membre_id:moi.id,aidant_de:qui})}
+async function inscrire(x){const r=await db.from('affectations').insert(x);if(r.error)alert(r.error.message);charger()}
+function qui(id,code){
+  const n=A.filter(a=>a.rencontre_id==id&&a.poste==code).map(a=>M.find(x=>x.id==a.membre_id)?.nom).join(', ');
+  alert(n?'Inscrit(s) : '+n:'Personne pour le moment');
+}
+function liste(l){
+  let j='', s='';
+  const court=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'long'});
+  const samedi=x=>{const d=new Date(x+'T12:00');d.setDate(d.getDate()+(d.getDay()==0?-1:6-d.getDay()));return d};
+  const actuel=samedi(new Date().toLocaleDateString('sv-SE')).toDateString();
+  return l.map(r=>{
+    let h='';
+    const sa=samedi(r.jour), cle=sa.toDateString();
+    if(cle!=s){s=cle;const di=new Date(sa);di.setDate(di.getDate()+1);
+      h+=`<div class="we">${cle==actuel?'Ce week-end · ':''}Week-end du ${court(sa)} au ${court(di)}</div>`}
+    if(r.jour!=j){j=r.jour;h+=`<h2 class="jour">${jourFr(j)}</h2>`}
+    return h+carte(r)}).join('')||'<p>Aucun match à afficher.</p>';
+}
+async function poste(id,code,prendre){
+  const x={rencontre_id:id,poste:code,membre_id:moi.id};
+  if(!prendre&&!confirm('Vous retirer de ce poste ?'))return;
+  const r=prendre?await db.from('affectations').insert(x):await db.from('affectations').delete().match(x);
+  if(r.error)alert(r.error.message); charger();
+}
+function partager(id){
+  const r=R.find(x=>x.id==id);
+  const text=`${r.categorie} contre ${r.adversaire}, ${jourFr(r.jour)} ${hfr(r)||'(horaire à confirmer)'}\n`+P.map(p=>p.libelle+' : '+(p.code=='arbitre'&&r.officiels?'officiels':A.filter(a=>a.rencontre_id==id&&a.poste==p.code).map(a=>M.find(x=>x.id==a.membre_id)?.nom).join(', ')||'à pourvoir')).join('\n');
+  navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>alert('Composition copiée'));
+}
+async function afficher(){
+  $('n').innerHTML=[['matchs','Matchs'],['miens','Mes postes'],['club',moi.admin?'Espace club':'Mon compte']].map(([k,t])=>`<button class="${vue==k?'on':''}" onclick="vue='${k}';afficher()">${t}</button>`).join('');
+  if(vue=='matchs') return $('m').innerHTML=liste(R);
+  if(vue=='miens') return $('m').innerHTML=liste(R.filter(r=>A.some(a=>a.rencontre_id==r.id&&a.membre_id==moi.id)));
+  let h=`<h2>Mon compte</h2><p>${esc(moi.nom)}</p><button class="go" onclick="OneSignalDeferred.push(o=>o.Notifications.requestPermission())">Activer les notifications</button> <button onclick="sortir()">Se déconnecter</button><input id="new" type="password" placeholder="Nouveau mot de passe (6 caractères minimum)"><button onclick="changer()">Changer mon mot de passe</button>`;
+  if(moi.admin){
+    const J=ok(await db.from('journal').select().order('id',{ascending:false}).limit(20));
+    h+='<h2>Inscriptions à valider</h2>'+M.filter(x=>!x.actif).map(x=>`<div class="p">${esc(x.nom)}<button onclick="valider('${x.id}')">Valider</button></div>`).join('')
+    +'<h2>Importer le fichier des rencontres</h2><input type="file" accept=".xlsx,.xls,.csv" onchange="importerExcel(this)">'
+    +'<h2>Ajouter des matchs</h2><p>Une ligne par match : date ; heure ; catégorie ; adversaire ; D ou E</p><textarea id="imp" rows="5" placeholder="09/01/2027;14:00;U13;Nom du club;D"></textarea><button class="go" onclick="importer()">Ajouter les matchs</button>'
+    +'<h2>Comptes</h2>'+M.filter(x=>x.actif).map(x=>`<div class="p"><span>${esc(x.nom)}${x.admin?' (responsable)':''}</span><button onclick="gerer('${x.id}')">Gérer</button></div>`).join('')
+    +'<h2>Bilan de la saison</h2><button class="go" onclick="bilan()">Télécharger le bilan (Excel)</button>'
+    +'<h2>Derniers mouvements</h2>'+J.map(x=>`<div class="p">${esc(x.texte)}</div>`).join('');
+  }
+  $('m').innerHTML=h;
+}
+async function valider(id){ok(await db.from('membres').update({actif:true}).eq('id',id));charger()}
+async function importer(){
+  const lignes=[];
+  for(const l of $('imp').value.split('\n').filter(s=>s.trim())){
+    const [d,heure,categorie,adversaire,lieu]=l.split(';').map(s=>s.trim());
+    const x=d.match(/^(\d\d)\/(\d\d)\/(\d{4})$/);
+    if(!x||!adversaire||!/^[DE]$/i.test(lieu))return alert('Ligne à corriger : '+l);
+    lignes.push({jour:`${x[3]}-${x[2]}-${x[1]}`,heure:heure||null,categorie,adversaire,domicile:lieu.toUpperCase()=='D'});
+  }
+  ok(await db.from('rencontres').insert(lignes));alert(lignes.length+' match(s) ajouté(s)');charger();
+}
+const simple=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const deux=n=>String(n).padStart(2,'0');
+function lireJour(v){
+  if(typeof v=='number'){const d=new Date(Math.round((v-25569)*864e5));return d.toISOString().slice(0,10)}
+  const x=String(v).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return x?`${x[3]}-${deux(x[2])}-${deux(x[1])}`:null;
+}
+function lireHeure(v){
+  if(typeof v=='number'){const m=Math.round((v%1)*1440);return m?deux(Math.floor(m/60))+':'+deux(m%60):null}
+  const x=String(v??'').match(/(\d{1,2})\s*[:hH]\s*(\d{2})/);return x&&+x[1]?deux(x[1])+':'+x[2]:null;
+}
+function lireTableau(t){
+  const i=t.findIndex(l=>l.some(c=>simple(c).includes('date'))&&l.some(c=>simple(c).includes('equipe')));
+  if(i<0) throw new Error('Colonnes « Date » et « Équipe » introuvables.');
+  const h=Array.from(t[i],simple), col=re=>h.findIndex(c=>re.test(c));
+  const c={jour:col(/date/),heure:col(/heure|horaire/),cat:col(/division|categorie/),a:col(/equipe.*1|recevant|locaux|domicile/),b:col(/equipe.*2|visiteur|exterieur/)};
+  if(c.cat<0||c.a<0||c.b<0) throw new Error('Colonnes non reconnues : '+t[i].join(', '));
+  return t.slice(i+1).flatMap(l=>{
+    const jour=lireJour(l[c.jour]), a=String(l[c.a]??'').trim(), b=String(l[c.b]??'').trim();
+    const domicile=simple(a).includes('gauriac');
+    if(!jour||!a||!b||(!domicile&&!simple(b).includes('gauriac'))) return [];
+    const num=(domicile?a:b).match(/[-(]\s*(\d)\s*\)?$/), cat=String(l[c.cat]??'').trim();
+    return [{jour,heure:c.heure<0?null:lireHeure(l[c.heure]),categorie:cat+(num&&+num[1]>1?'-'+num[1]:''),adversaire:domicile?b:a,domicile}];
+  });
+}
+async function importerExcel(champ){
+  const f=champ.files[0]; if(!f) return;
+  try{
+    const wb=XLSX.read(await f.arrayBuffer());
+    const lus=lireTableau(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:''}));
+    const deja=ok(await db.from('rencontres').select()), nouveaux=[], modifs=[];
+    for(const m of lus){
+      const memeEquipe=x=>x.jour==m.jour&&simple(x.categorie)==simple(m.categorie)&&simple(x.adversaire)==simple(m.adversaire);
+      const d=deja.find(memeEquipe);
+      if(d){ if(m.heure&&d.heure?.slice(0,5)!=m.heure) modifs.push({id:d.id,heure:m.heure}); }
+      else if(!(m.domicile&&m.heure&&deja.some(x=>x.domicile&&x.jour==m.jour&&x.heure?.slice(0,5)==m.heure))) nouveaux.push(m);
+    }
+    if(!nouveaux.length&&!modifs.length) return alert(lus.length+' match(s) lu(s), rien de nouveau à enregistrer.');
+    const apercu=nouveaux.slice(0,5).map(m=>`${m.jour.split('-').reverse().join('/')} ${m.heure||''} ${m.categorie} ${m.domicile?'contre':'chez'} ${m.adversaire}`).join('\n');
+    if(!confirm(`${nouveaux.length} match(s) à ajouter, ${modifs.length} horaire(s) à modifier.\n\n${apercu}\n\nEnregistrer ?`)) return;
+    if(nouveaux.length) ok(await db.from('rencontres').insert(nouveaux));
+    for(const x of modifs) ok(await db.from('rencontres').update({heure:x.heure}).eq('id',x.id));
+    alert('Import terminé.'); charger();
+  }catch(e){alert('Import impossible : '+e.message)}
+  finally{champ.value=''}
+}
+let match;
+function listeInscrits(){
+  $('d_l').innerHTML=A.filter(a=>a.rencontre_id==match).map(a=>`<div class="p">${esc(nom(a.membre_id))} : ${COURT[a.poste]}<button onclick="oter('${a.poste}','${a.membre_id}')">Retirer</button></div>`).join('');
+}
+function designer(id){
+  match=id; const r=R.find(x=>x.id==id);
+  $('d_m').innerHTML='<option value="">Choisir une personne</option>'+M.filter(x=>x.actif).map(x=>`<option value="${x.id}">${esc(x.nom)}</option>`).join('');
+  $('d_p').innerHTML=P.filter(p=>!(p.code=='arbitre'&&r.officiels)).map(p=>`<option value="${p.code}">${p.libelle}</option>`).join('');
+  listeInscrits(); $('de').showModal();
+}
+async function attribuer(){
+  if(!$('d_m').value) return alert('Choisissez une personne.');
+  const r=await db.from('affectations').insert({rencontre_id:match,poste:$('d_p').value,membre_id:$('d_m').value});
+  if(r.error) alert(r.error.code=='23505'?'Cette personne est déjà à ce poste.':r.error.message);
+  await charger(); listeInscrits();
+}
+async function oter(poste,membre_id){
+  if(!confirm('Retirer '+nom(membre_id)+' de ce poste ?'))return;
+  const r=await db.from('affectations').delete().match({rencontre_id:match,poste,membre_id});
+  if(r.error) alert(r.error.message);
+  await charger(); listeInscrits();
+}
+let compte;
+async function gerer(id){
+  compte=id; const m=M.find(x=>x.id==id);
+  $('co_n').value=m.nom; $('co_m').textContent='';
+  $('co_a').innerHTML=id==moi.id?'':`<p><button onclick="co.close();responsable('${id}',${!m.admin})">${m.admin?'Retirer le rôle de responsable':'Nommer responsable'}</button></p>`+(m.admin?'':`<p><button onclick="co.close();reinit('${id}')">Mot de passe provisoire</button></p><p><button onclick="supprimerCompte()">Supprimer le compte</button></p>`);
+  $('co').showModal();
+  const r=await db.rpc('email_membre',{cible:id}); if(compte==id&&!r.error) $('co_m').textContent=r.data;
+}
+async function renommer(){
+  const n=$('co_n').value.trim(); if(!n) return alert('Indiquez un nom.');
+  const r=await db.from('membres').update({nom:n}).eq('id',compte);
+  if(r.error) return alert(r.error.message); $('co').close(); charger();
+}
+async function supprimerCompte(){
+  if(!confirm('Supprimer définitivement le compte de '+nom(compte)+', ses inscriptions et son historique ?'))return;
+  const r=await db.rpc('supprimer_compte',{cible:compte});
+  if(r.error) return alert(r.error.message); $('co').close(); charger();
+}
+const version=r=>r.jour+' '+hfr(r);
+function ajoutes(){try{return JSON.parse(localStorage.getItem('agenda'))||{}}catch(e){return {}}}
+function boutonAgenda(r){
+  const v=ajoutes()[moi.id+':'+r.id];
+  return v&&v!=version(r)?`<button class="aide" onclick="agenda(${r.id})">Horaire modifié : mettre à jour mon agenda</button> `:`<button onclick="agenda(${r.id})">Ajouter à mon agenda</button> `;
+}
+async function donner(fichier){
+  if(/iPhone|iPad|Android/.test(navigator.userAgent)&&navigator.canShare?.({files:[fichier]})) return navigator.share({files:[fichier]}).catch(()=>{});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(fichier); a.download=fichier.name; a.click();
+}
+function agenda(id){
+  const r=R.find(x=>x.id==id), j=r.jour.replaceAll('-',''), h=hfr(r);
+  const postes=A.filter(a=>a.rencontre_id==id&&a.membre_id==moi.id).map(a=>P.find(p=>p.code==a.poste).libelle).join(', ');
+  const t=x=>x.replace(/([\\;,])/g,'\\$1');
+  let quand;
+  if(h){const d=new Date(r.jour+'T'+h);d.setMinutes(d.getMinutes()+90);
+    quand=['DTSTART:'+j+'T'+h.replace(':','')+'00','DTEND:'+d.toLocaleDateString('sv-SE').replaceAll('-','')+'T'+d.toTimeString().slice(0,5).replace(':','')+'00'];
+  }else quand=['DTSTART;VALUE=DATE:'+j];
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//US Gauriac//Postes//FR','BEGIN:VEVENT','UID:match-'+id+'-'+moi.id+'@usgauriac','SEQUENCE:'+Math.floor(Date.now()/1000),'DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d{3}/g,''),...quand,
+    'SUMMARY:'+t(postes+' : '+r.categorie+' contre '+r.adversaire),'END:VEVENT','END:VCALENDAR'].join('\r\n');
+  donner(new File([ics],'match-us-gauriac.ics',{type:'text/calendar'}));
+  try{const d=ajoutes();d[moi.id+':'+id]=version(r);localStorage.setItem('agenda',JSON.stringify(d))}catch(e){}
+  afficher();
+}
+async function bilan(){
+  const auj=new Date(), an=auj.getMonth()>=7?auj.getFullYear():auj.getFullYear()-1, jour=auj.toLocaleDateString('sv-SE');
+  let tout=[];
+  for(let i=0;;i+=1000){
+    const l=ok(await db.from('affectations').select('*,rencontres!inner(jour,categorie,adversaire)').gte('rencontres.jour',an+'-08-01').lte('rencontres.jour',jour).order('rencontre_id').order('poste').order('membre_id').range(i,i+999));
+    tout=tout.concat(l); if(l.length<1000) break;
+  }
+  if(!tout.length) return alert('Aucun poste tenu pour le moment cette saison.');
+  const lignes=M.filter(m=>m.actif).map(m=>{
+    const l=tout.filter(a=>a.membre_id==m.id), x={Nom:m.nom};
+    P.forEach(p=>x[p.libelle]=l.filter(a=>a.poste==p.code).length);
+    x['dont en aide']=l.filter(a=>a.aidant_de).length; x.Total=l.length; return x;
+  }).sort((a,b)=>b.Total-a.Total);
+  const detail=tout.map(a=>({Date:a.rencontres.jour.split('-').reverse().join('/'),Match:a.rencontres.categorie+' contre '+a.rencontres.adversaire,Poste:P.find(p=>p.code==a.poste).libelle,Nom:nom(a.membre_id),Aide:a.aidant_de?'oui':''}));
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(lignes),'Bilan');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(detail),'Détail');
+  donner(new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],`bilan-postes-${an}-${an+1}.xlsx`,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+}
+let edite;
+function editer(id){
+  const r=R.find(x=>x.id==id); edite=id;
+  $('e_j').value=r.jour; $('e_h').value=hfr(r); $('e_c').value=r.categorie; $('e_a').value=r.adversaire; $('e_d').value=r.domicile?'1':'0';
+  $('ed').showModal();
+}
+async function enregistrer(){
+  const x={jour:$('e_j').value,heure:$('e_h').value||null,categorie:$('e_c').value.trim(),adversaire:$('e_a').value.trim(),domicile:$('e_d').value=='1'};
+  if(!x.jour||!x.categorie||!x.adversaire) return alert('Date, catégorie et adversaire sont obligatoires.');
+  if(!x.domicile&&A.some(a=>a.rencontre_id==edite)&&!confirm('Passer à l’extérieur retirera les personnes inscrites. Continuer ?'))return;
+  const r=await db.from('rencontres').update(x).eq('id',edite);
+  if(r.error) return alert(r.error.message); $('ed').close(); charger();
+}
+async function supprimer(){
+  if(!confirm('Supprimer ce match et ses inscriptions ? Les inscrits seront prévenus.'))return;
+  const r=await db.from('rencontres').delete().eq('id',edite);
+  if(r.error) return alert(r.error.message); $('ed').close(); charger();
+}
+async function responsable(id,oui){
+  if(!confirm(oui?nom(id)+' aura les mêmes droits que vous. Confirmer ?':'Retirer le rôle de responsable à '+nom(id)+' ?'))return;
+  const r=await db.from('membres').update({admin:oui}).eq('id',id);
+  if(r.error)alert(r.error.message); charger();
+}
+async function changer(){
+  const r=await db.auth.updateUser({password:$('new').value});
+  if(r.error) return alert(r.error.message); $('new').value=''; alert('Mot de passe modifié.');
+}
+async function reinit(id){
+  const nom=M.find(x=>x.id==id).nom;
+  if(!confirm('Créer un mot de passe provisoire pour '+nom+' ? L’ancien ne fonctionnera plus.'))return;
+  const r=await db.rpc('nouveau_mot_de_passe',{cible:id});
+  if(r.error) return alert(r.error.message);
+  prompt('Mot de passe provisoire de '+nom+' (à copier et transmettre) :',r.data);
+}
+function actualiser(){if(moi&&!document.hidden&&navigator.onLine&&!$('imp')?.value&&!$('new')?.value)charger()}
+setInterval(actualiser,30000);
+document.addEventListener('visibilitychange',actualiser);
+charger();
+</script></body></html>
