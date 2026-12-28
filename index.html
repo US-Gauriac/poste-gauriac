@@ -22,8 +22,10 @@ nav button{flex:1;border:0}nav .on{background:var(--v);color:#fff}
 .lieu{font-size:13px;background:var(--l);border-radius:20px;padding:2px 8px}summary{min-height:32px;cursor:pointer}
 dialog{width:min(92vw,420px);border:1px solid var(--l);border-radius:10px;background:var(--c);color:var(--t)}dialog select{width:100%}
 header{display:flex;align-items:center;gap:12px}header img{width:64px;height:64px;border-radius:12px;background:#fff;flex:none}
+button.aide,.puces button.aide{background:#f28c1b;border-color:#f28c1b;color:#14261c}.puces button.complet{opacity:.75}
 </style></head><body>
 <header><img src="logo.png" alt="Logo US Gauriac"><h1>US Gauriac, les postes du week-end</h1></header><main id="m">Chargement…</main><nav id="n"></nav>
+<dialog id="ai"><h2>Prendre ce poste</h2><p><button onclick="prendre(false)">Sans aide</button> <button class="aide" onclick="prendre(true)">Avec aide</button></p><button onclick="ai.close()">Annuler</button></dialog>
 <dialog id="ed"><h2>Modifier le match</h2><input id="e_j" type="date"><input id="e_h" type="time"><input id="e_c" placeholder="Catégorie"><input id="e_a" placeholder="Adversaire"><select id="e_d"><option value="1">Domicile</option><option value="0">Extérieur</option></select>
 <p><button class="go" onclick="enregistrer()">Enregistrer</button> <button onclick="ed.close()">Annuler</button></p><button onclick="supprimer()">Supprimer ce match</button></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -67,6 +69,7 @@ async function entrer(nouveau){
 }
 async function sortir(){if(window.OneSignal?.logout)await OneSignal.logout().catch(()=>{});await db.auth.signOut();location.reload()}
 
+const AIDE=['arbitre','emarque','chrono'], nom=id=>M.find(x=>x.id==id)?.nom;
 const COURT={arbitre:'Arb.',emarque:'Marq.',chrono:'Chrono',delegue:'Salle',buvette:'Buvette'}, ouverts=new Set();
 const hfr=r=>r.heure&&!r.heure.startsWith('00:00')?r.heure.slice(0,5):'';
 function carte(r){
@@ -76,23 +79,31 @@ function carte(r){
   let boutons='', detail='';
   for(const p of P){
     const l=A.filter(a=>a.rencontre_id==r.id&&a.poste==p.code).sort((x,y)=>x.membre_id.localeCompare(y.membre_id));
-    const noms=l.map(a=>M.find(x=>x.id==a.membre_id)?.nom);
-    const mien=l.findIndex(a=>a.membre_id==moi.id);
-    detail+=`<div class="p"><div><b>${p.libelle}</b> ${l.length}/${p.places}</div><div>${esc(noms.join(', ')||'À pourvoir')}</div></div>`;
-    const separes=p.code=='arbitre';
+    const tit=l.filter(a=>!a.aidant_de), aidant=t=>l.find(a=>a.aidant_de==t.membre_id);
+    const deja=l.some(a=>a.membre_id==moi.id), separes=p.code=='arbitre';
     if(separes&&r.officiels){
-      detail=detail.slice(0,detail.lastIndexOf('<div class="p">'))+`<div class="p"><b>${p.libelle}</b><div>Arbitres officiels</div></div>`;
-      for(let i=1;i<=p.places;i++) boutons+=`<button class="pris" disabled>${COURT.arbitre}${i} officiel</button>`;
+      detail+=`<div class="p"><b>${p.libelle}</b><div>Arbitres officiels</div></div>`;
+      for(let i=1;i<=p.places;i++) boutons+=`<button class="pris" disabled>Arb.${i} officiel</button>`;
+      continue;
+    }
+    const lignes=tit.map(t=>nom(t.membre_id)+(aidant(t)?', aidé par '+nom(aidant(t).membre_id):t.aide?' (aide demandée)':''));
+    detail+=`<div class="p"><div><b>${p.libelle}</b> ${tit.length}/${p.places}</div><div>${esc(lignes.join(' ; ')||'À pourvoir')}</div></div>`;
+    const bouton=(cls,lib,action)=>boutons+=`<button class="${cls}" onclick="${action}">${lib}</button>`;
+    const voir=`qui(${r.id},'${p.code}')`, retirer=`poste(${r.id},'${p.code}',0)`;
+    if(!AIDE.includes(p.code)){
+      if(deja) bouton('mien','✓ '+COURT[p.code],retirer);
+      else if(tit.length>=p.places) bouton('pris',COURT[p.code],voir);
+      else bouton('',COURT[p.code],`poste(${r.id},'${p.code}',1)`);
       continue;
     }
     for(let i=0;i<(separes?p.places:1);i++){
-      const lib=COURT[p.code]+(separes?i+1:'');
-      const moiIci=separes?mien==i:mien>=0;
-      const pris=separes?l.length>i:l.length>=p.places;
-      if(moiIci) boutons+=`<button class="mien" onclick="poste(${r.id},'${p.code}',0)">✓ ${lib}</button>`;
-      else if(separes&&mien>=0&&!pris) boutons+=`<button onclick="alert('Vous êtes déjà inscrit comme arbitre sur ce match.')">${lib}</button>`;
-      else if(pris) boutons+=`<button class="pris" onclick="qui(${r.id},'${p.code}')">${lib}</button>`;
-      else boutons+=`<button onclick="poste(${r.id},'${p.code}',1)">${lib}</button>`;
+      const lib=COURT[p.code]+(separes?i+1:''), t=tit[i];
+      if(!t) bouton('',lib,deja?"alert('Vous êtes déjà inscrit à ce poste.')":`choisir(${r.id},'${p.code}')`);
+      else{
+        const h=aidant(t), mien=t.membre_id==moi.id||h?.membre_id==moi.id;
+        if(t.aide) bouton('aide'+(h?' complet':''),(mien?'✓ ':'')+lib+(h?' · 2':' · aide ?'),mien?retirer:h||deja?voir:`aider(${r.id},'${p.code}','${t.membre_id}')`);
+        else bouton(mien?'mien':'pris',(mien?'✓ ':'')+lib,mien?retirer:voir);
+      }
     }
   }
   return `<article>${titre}<div class="puces">${boutons}</div><details ${ouverts.has(r.id)?'open':''} ontoggle="this.open?ouverts.add(${r.id}):ouverts.delete(${r.id})"><summary>Voir les noms</summary>${detail}<button onclick="partager(${r.id})">Partager la composition</button>${moi.admin?` <button onclick="officiels(${r.id},${!r.officiels})">${r.officiels?'Retirer les arbitres officiels':'Mettre des arbitres officiels'}</button>`:''}</details>${modif}</article>`;
@@ -102,6 +113,11 @@ async function officiels(id,oui){
   const r=await db.from('rencontres').update({officiels:oui}).eq('id',id);
   if(r.error)alert(r.error.message); charger();
 }
+let choix;
+function choisir(id,code){choix=[id,code];$('ai').showModal()}
+function prendre(aide){$('ai').close();inscrire({rencontre_id:choix[0],poste:choix[1],membre_id:moi.id,aide})}
+function aider(id,code,qui){if(confirm('Venir aider '+nom(qui)+' ?'))inscrire({rencontre_id:id,poste:code,membre_id:moi.id,aidant_de:qui})}
+async function inscrire(x){const r=await db.from('affectations').insert(x);if(r.error)alert(r.error.message);charger()}
 function qui(id,code){
   const n=A.filter(a=>a.rencontre_id==id&&a.poste==code).map(a=>M.find(x=>x.id==a.membre_id)?.nom).join(', ');
   alert(n?'Inscrit(s) : '+n:'Personne pour le moment');
@@ -129,6 +145,7 @@ async function afficher(){
     +'<h2>Importer le fichier des rencontres</h2><input type="file" accept=".xlsx,.xls,.csv" onchange="importerExcel(this)">'
     +'<h2>Ajouter des matchs</h2><p>Une ligne par match : date ; heure ; catégorie ; adversaire ; D ou E</p><textarea id="imp" rows="5" placeholder="09/01/2027;14:00;U13;Nom du club;D"></textarea><button class="go" onclick="importer()">Ajouter les matchs</button>'
     +'<h2>Participation</h2>'+M.filter(x=>x.actif).map(x=>[x.nom,A.filter(a=>a.membre_id==x.id).length]).sort((a,b)=>b[1]-a[1]).map(([n,c])=>`<div class="p">${esc(n)}<b>${c} poste(s)</b></div>`).join('')
+    +'<h2>Responsables</h2>'+M.filter(x=>x.actif).map(x=>`<div class="p">${esc(x.nom)}${x.id==moi.id?'<b>Vous</b>':`<button onclick="responsable('${x.id}',${!x.admin})">${x.admin?'Retirer le rôle':'Nommer responsable'}</button>`}</div>`).join('')
     +'<h2>Mots de passe oubliés</h2>'+M.filter(x=>x.actif&&!x.admin).map(x=>`<div class="p">${esc(x.nom)}<button onclick="reinit('${x.id}')">Mot de passe provisoire</button></div>`).join('')
     +'<h2>Derniers mouvements</h2>'+J.map(x=>`<div class="p">${esc(x.texte)}</div>`).join('');
   }
@@ -207,6 +224,11 @@ async function supprimer(){
   if(!confirm('Supprimer ce match et ses inscriptions ? Les inscrits seront prévenus.'))return;
   const r=await db.from('rencontres').delete().eq('id',edite);
   if(r.error) return alert(r.error.message); $('ed').close(); charger();
+}
+async function responsable(id,oui){
+  if(!confirm(oui?nom(id)+' aura les mêmes droits que vous. Confirmer ?':'Retirer le rôle de responsable à '+nom(id)+' ?'))return;
+  const r=await db.from('membres').update({admin:oui}).eq('id',id);
+  if(r.error)alert(r.error.message); charger();
 }
 async function changer(){
   const r=await db.auth.updateUser({password:$('new').value});
