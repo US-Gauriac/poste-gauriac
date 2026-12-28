@@ -27,7 +27,8 @@ button.aide,.puces button.aide{background:#f28c1b;border-color:#f28c1b;color:#14
 h2.jour{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:var(--v);color:#fff;border-radius:8px;padding:8px 12px;margin:12px 0 6px;font-size:24px;text-transform:capitalize}
 article{border:2px solid var(--v);overflow:hidden}
 article h3{margin:-12px -12px 8px;padding:10px 12px;background:var(--v);color:#fff;font-size:20px}
-article .lieu{float:right;background:#fff;color:#0d5c34;font:700 14px Barlow,sans-serif;text-transform:uppercase;margin-left:8px}
+article h3{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;line-height:1.2}
+article .lieu{margin-left:auto;white-space:nowrap;background:#fff;color:#0d5c34;font:700 14px Barlow,sans-serif;text-transform:uppercase}
 article .lieu::before{content:'🏠 '}
 article.ext{opacity:1;border:2px dashed #1d5fa8;background:rgba(29,95,168,.14)}
 article.ext h3{background:#1d5fa8;margin-bottom:0}
@@ -50,11 +51,11 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const jourFr=d=>new Date(d+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
 let moi,vue='matchs',R=[],P=[],A=[],M=[];
 const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
- 
+
 window.OneSignalDeferred=window.OneSignalDeferred||[];
 const base=location.pathname.replace(/[^/]*$/,'');
 OneSignalDeferred.push(o=>o.init({appId:CONFIG.onesignal,serviceWorkerPath:base.slice(1)+'OneSignalSDKWorker.js',serviceWorkerParam:{scope:base}}));
- 
+
 async function charger(){
   const {data:{user}}=await db.auth.getUser();
   if(!user) return connexion();
@@ -80,7 +81,7 @@ async function entrer(nouveau){
   charger();
 }
 async function sortir(){if(window.OneSignal?.logout)await OneSignal.logout().catch(()=>{});await db.auth.signOut();location.reload()}
- 
+
 const AIDE=['arbitre','emarque','chrono'], nom=id=>M.find(x=>x.id==id)?.nom;
 const COURT={arbitre:'Arb.',emarque:'Marq.',chrono:'Chrono',delegue:'Salle',buvette:'Buvette'}, ouverts=new Set();
 const hfr=r=>r.heure&&!r.heure.startsWith('00:00')?r.heure.slice(0,5):'';
@@ -118,7 +119,7 @@ function carte(r){
       }
     }
   }
-  return `<article>${titre}<div class="puces">${boutons}</div><details ${ouverts.has(r.id)?'open':''} ontoggle="this.open?ouverts.add(${r.id}):ouverts.delete(${r.id})"><summary>Voir les noms</summary>${detail}<button onclick="partager(${r.id})">Partager la composition</button>${moi.admin?` <button onclick="officiels(${r.id},${!r.officiels})">${r.officiels?'Retirer les arbitres officiels':'Mettre des arbitres officiels'}</button>`:''}</details>${A.some(a=>a.rencontre_id==r.id&&a.membre_id==moi.id)?`${boutonAgenda(r)}`:''}${modif}</article>`;
+  return `<article>${titre}<div class="puces">${boutons}</div><details ${ouverts.has(r.id)?'open':''} ontoggle="this.open?ouverts.add(${r.id}):ouverts.delete(${r.id})"><summary>Voir les noms</summary>${detail}<button onclick="partager(${r.id})">Partager la composition</button>${moi.admin?` <button onclick="officiels(${r.id},${!r.officiels})">${r.officiels?'Retirer les arbitres officiels':'Mettre des arbitres officiels'}</button>`:''}</details>${A.some(a=>a.rencontre_id==r.id&&a.membre_id==moi.id)?``:''}${modif}</article>`;
 }
 async function officiels(id,oui){
   if(oui&&!confirm('Mettre des arbitres officiels ? Les personnes inscrites à l’arbitrage sur ce match seront retirées.'))return;
@@ -270,29 +271,9 @@ async function supprimerCompte(){
   const r=await db.rpc('supprimer_compte',{cible:compte});
   if(r.error) return alert(r.error.message); $('co').close(); charger();
 }
-const version=r=>r.jour+' '+hfr(r);
-function ajoutes(){try{return JSON.parse(localStorage.getItem('agenda'))||{}}catch(e){return {}}}
-function boutonAgenda(r){
-  const v=ajoutes()[moi.id+':'+r.id];
-  return v&&v!=version(r)?`<button class="aide" onclick="agenda(${r.id})">Horaire modifié : mettre à jour mon agenda</button> `:`<button onclick="agenda(${r.id})">Ajouter à mon agenda</button> `;
-}
 async function donner(fichier){
   if(/iPhone|iPad|Android/.test(navigator.userAgent)&&navigator.canShare?.({files:[fichier]})) return navigator.share({files:[fichier]}).catch(()=>{});
   const a=document.createElement('a'); a.href=URL.createObjectURL(fichier); a.download=fichier.name; a.click();
-}
-function agenda(id){
-  const r=R.find(x=>x.id==id), j=r.jour.replaceAll('-',''), h=hfr(r);
-  const postes=A.filter(a=>a.rencontre_id==id&&a.membre_id==moi.id).map(a=>P.find(p=>p.code==a.poste).libelle).join(', ');
-  const t=x=>x.replace(/([\\;,])/g,'\\$1');
-  let quand;
-  if(h){const d=new Date(r.jour+'T'+h);d.setMinutes(d.getMinutes()+90);
-    quand=['DTSTART:'+j+'T'+h.replace(':','')+'00','DTEND:'+d.toLocaleDateString('sv-SE').replaceAll('-','')+'T'+d.toTimeString().slice(0,5).replace(':','')+'00'];
-  }else quand=['DTSTART;VALUE=DATE:'+j];
-  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//US Gauriac//Postes//FR','BEGIN:VEVENT','UID:match-'+id+'-'+moi.id+'@usgauriac','SEQUENCE:'+Math.floor(Date.now()/1000),'DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d{3}/g,''),...quand,
-    'SUMMARY:'+t(postes+' : '+r.categorie+' contre '+r.adversaire),'END:VEVENT','END:VCALENDAR'].join('\r\n');
-  donner(new File([ics],'match-us-gauriac.ics',{type:'text/calendar'}));
-  try{const d=ajoutes();d[moi.id+':'+id]=version(r);localStorage.setItem('agenda',JSON.stringify(d))}catch(e){}
-  afficher();
 }
 async function bilan(){
   const auj=new Date(), an=auj.getMonth()>=7?auj.getFullYear():auj.getFullYear()-1, jour=auj.toLocaleDateString('sv-SE');
@@ -352,4 +333,3 @@ setInterval(actualiser,30000);
 document.addEventListener('visibilitychange',actualiser);
 charger();
 </script></body></html>
- 
