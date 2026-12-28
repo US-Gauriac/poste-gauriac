@@ -23,10 +23,13 @@ nav button{flex:1;border:0}nav .on{background:var(--v);color:#fff}
 dialog{width:min(92vw,420px);border:1px solid var(--l);border-radius:10px;background:var(--c);color:var(--t)}dialog select{width:100%;margin:5px 0}
 header{display:flex;align-items:center;gap:12px}header img{width:64px;height:64px;border-radius:12px;background:#fff;flex:none}
 button.aide,.puces button.aide{background:#f28c1b;border-color:#f28c1b;color:#14261c}.puces button.complet{opacity:.75}
+.we{margin:30px 0 8px;border-bottom:4px solid var(--o);padding-bottom:4px;font:700 20px 'Barlow Condensed',sans-serif}
+h2.jour{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:var(--v);color:#fff;border-radius:8px;padding:8px 12px;margin:12px 0 6px;font-size:24px;text-transform:capitalize}
 </style></head><body>
 <header><img src="logo.png" alt="Logo US Gauriac"><h1>US Gauriac, les postes du week-end</h1></header><main id="m">Chargement…</main><nav id="n"></nav>
 <dialog id="ai"><h2>Prendre ce poste</h2><p><button onclick="prendre(false)">Sans aide</button> <button class="aide" onclick="prendre(true)">Avec aide</button></p><button onclick="ai.close()">Annuler</button></dialog>
 <dialog id="de"><h2>Inscrire quelqu’un</h2><select id="d_m"></select><select id="d_p"></select><p><button class="go" onclick="attribuer()">Inscrire</button> <button onclick="de.close()">Fermer</button></p><div id="d_l"></div></dialog>
+<dialog id="co"><h2>Gérer le compte</h2><p id="co_m"></p><input id="co_n" placeholder="Prénom et nom"><button class="go" onclick="renommer()">Enregistrer le nom</button><div id="co_a"></div><p><button onclick="co.close()">Fermer</button></p></dialog>
 <dialog id="ed"><h2>Modifier le match</h2><input id="e_j" type="date"><input id="e_h" type="time"><input id="e_c" placeholder="Catégorie"><input id="e_a" placeholder="Adversaire"><select id="e_d"><option value="1">Domicile</option><option value="0">Extérieur</option></select>
 <p><button class="go" onclick="enregistrer()">Enregistrer</button> <button onclick="ed.close()">Annuler</button></p><button onclick="supprimer()">Supprimer ce match</button></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -54,7 +57,7 @@ async function charger(){
   [R,P,A,M]=(await Promise.all([
     db.from('rencontres').select().gte('jour',hier).order('jour').order('domicile',{ascending:false}).order('heure'),
     db.from('postes').select().order('ordre'),
-    db.from('affectations').select(),
+    db.from('affectations').select('*,rencontres!inner(jour)').gte('rencontres.jour',hier),
     db.from('membres').select().order('nom')])).map(ok);
   afficher();
 }
@@ -107,7 +110,7 @@ function carte(r){
       }
     }
   }
-  return `<article>${titre}<div class="puces">${boutons}</div><details ${ouverts.has(r.id)?'open':''} ontoggle="this.open?ouverts.add(${r.id}):ouverts.delete(${r.id})"><summary>Voir les noms</summary>${detail}<button onclick="partager(${r.id})">Partager la composition</button>${moi.admin?` <button onclick="officiels(${r.id},${!r.officiels})">${r.officiels?'Retirer les arbitres officiels':'Mettre des arbitres officiels'}</button>`:''}</details>${modif}</article>`;
+  return `<article>${titre}<div class="puces">${boutons}</div><details ${ouverts.has(r.id)?'open':''} ontoggle="this.open?ouverts.add(${r.id}):ouverts.delete(${r.id})"><summary>Voir les noms</summary>${detail}<button onclick="partager(${r.id})">Partager la composition</button>${moi.admin?` <button onclick="officiels(${r.id},${!r.officiels})">${r.officiels?'Retirer les arbitres officiels':'Mettre des arbitres officiels'}</button>`:''}</details>${A.some(a=>a.rencontre_id==r.id&&a.membre_id==moi.id)?`<button onclick="agenda(${r.id})">Ajouter à mon agenda</button> `:''}${modif}</article>`;
 }
 async function officiels(id,oui){
   if(oui&&!confirm('Mettre des arbitres officiels ? Les personnes inscrites à l’arbitrage sur ce match seront retirées.'))return;
@@ -123,7 +126,19 @@ function qui(id,code){
   const n=A.filter(a=>a.rencontre_id==id&&a.poste==code).map(a=>M.find(x=>x.id==a.membre_id)?.nom).join(', ');
   alert(n?'Inscrit(s) : '+n:'Personne pour le moment');
 }
-function liste(l){let j='';return l.map(r=>(r.jour!=j?`<h2>${jourFr(j=r.jour)}</h2>`:'')+carte(r)).join('')||'<p>Aucun match à afficher.</p>'}
+function liste(l){
+  let j='', s='';
+  const court=d=>d.toLocaleDateString('fr-FR',{day:'numeric',month:'long'});
+  const samedi=x=>{const d=new Date(x+'T12:00');d.setDate(d.getDate()+(d.getDay()==0?-1:6-d.getDay()));return d};
+  const actuel=samedi(new Date().toLocaleDateString('sv-SE')).toDateString();
+  return l.map(r=>{
+    let h='';
+    const sa=samedi(r.jour), cle=sa.toDateString();
+    if(cle!=s){s=cle;const di=new Date(sa);di.setDate(di.getDate()+1);
+      h+=`<div class="we">${cle==actuel?'Ce week-end · ':''}Week-end du ${court(sa)} au ${court(di)}</div>`}
+    if(r.jour!=j){j=r.jour;h+=`<h2 class="jour">${jourFr(j)}</h2>`}
+    return h+carte(r)}).join('')||'<p>Aucun match à afficher.</p>';
+}
 async function poste(id,code,prendre){
   const x={rencontre_id:id,poste:code,membre_id:moi.id};
   if(!prendre&&!confirm('Vous retirer de ce poste ?'))return;
@@ -145,9 +160,8 @@ async function afficher(){
     h+='<h2>Inscriptions à valider</h2>'+M.filter(x=>!x.actif).map(x=>`<div class="p">${esc(x.nom)}<button onclick="valider('${x.id}')">Valider</button></div>`).join('')
     +'<h2>Importer le fichier des rencontres</h2><input type="file" accept=".xlsx,.xls,.csv" onchange="importerExcel(this)">'
     +'<h2>Ajouter des matchs</h2><p>Une ligne par match : date ; heure ; catégorie ; adversaire ; D ou E</p><textarea id="imp" rows="5" placeholder="09/01/2027;14:00;U13;Nom du club;D"></textarea><button class="go" onclick="importer()">Ajouter les matchs</button>'
-    +'<h2>Participation</h2>'+M.filter(x=>x.actif).map(x=>[x.nom,A.filter(a=>a.membre_id==x.id).length]).sort((a,b)=>b[1]-a[1]).map(([n,c])=>`<div class="p">${esc(n)}<b>${c} poste(s)</b></div>`).join('')
-    +'<h2>Responsables</h2>'+M.filter(x=>x.actif).map(x=>`<div class="p">${esc(x.nom)}${x.id==moi.id?'<b>Vous</b>':`<button onclick="responsable('${x.id}',${!x.admin})">${x.admin?'Retirer le rôle':'Nommer responsable'}</button>`}</div>`).join('')
-    +'<h2>Mots de passe oubliés</h2>'+M.filter(x=>x.actif&&!x.admin).map(x=>`<div class="p">${esc(x.nom)}<button onclick="reinit('${x.id}')">Mot de passe provisoire</button></div>`).join('')
+    +'<h2>Comptes</h2>'+M.filter(x=>x.actif).map(x=>`<div class="p"><span>${esc(x.nom)}${x.admin?' (responsable)':''}</span><button onclick="gerer('${x.id}')">Gérer</button></div>`).join('')
+    +'<h2>Bilan de la saison</h2><button class="go" onclick="bilan()">Télécharger le bilan (Excel)</button>'
     +'<h2>Derniers mouvements</h2>'+J.map(x=>`<div class="p">${esc(x.texte)}</div>`).join('');
   }
   $('m').innerHTML=h;
@@ -229,6 +243,59 @@ async function oter(poste,membre_id){
   const r=await db.from('affectations').delete().match({rencontre_id:match,poste,membre_id});
   if(r.error) alert(r.error.message);
   await charger(); listeInscrits();
+}
+let compte;
+async function gerer(id){
+  compte=id; const m=M.find(x=>x.id==id);
+  $('co_n').value=m.nom; $('co_m').textContent='';
+  $('co_a').innerHTML=id==moi.id?'':`<p><button onclick="co.close();responsable('${id}',${!m.admin})">${m.admin?'Retirer le rôle de responsable':'Nommer responsable'}</button></p>`+(m.admin?'':`<p><button onclick="co.close();reinit('${id}')">Mot de passe provisoire</button></p><p><button onclick="supprimerCompte()">Supprimer le compte</button></p>`);
+  $('co').showModal();
+  const r=await db.rpc('email_membre',{cible:id}); if(compte==id&&!r.error) $('co_m').textContent=r.data;
+}
+async function renommer(){
+  const n=$('co_n').value.trim(); if(!n) return alert('Indiquez un nom.');
+  const r=await db.from('membres').update({nom:n}).eq('id',compte);
+  if(r.error) return alert(r.error.message); $('co').close(); charger();
+}
+async function supprimerCompte(){
+  if(!confirm('Supprimer définitivement le compte de '+nom(compte)+', ses inscriptions et son historique ?'))return;
+  const r=await db.rpc('supprimer_compte',{cible:compte});
+  if(r.error) return alert(r.error.message); $('co').close(); charger();
+}
+async function donner(fichier){
+  if(/iPhone|iPad|Android/.test(navigator.userAgent)&&navigator.canShare?.({files:[fichier]})) return navigator.share({files:[fichier]}).catch(()=>{});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(fichier); a.download=fichier.name; a.click();
+}
+function agenda(id){
+  const r=R.find(x=>x.id==id), j=r.jour.replaceAll('-',''), h=hfr(r);
+  const postes=A.filter(a=>a.rencontre_id==id&&a.membre_id==moi.id).map(a=>P.find(p=>p.code==a.poste).libelle).join(', ');
+  const t=x=>x.replace(/([\\;,])/g,'\\$1');
+  let quand;
+  if(h){const d=new Date(r.jour+'T'+h);d.setMinutes(d.getMinutes()+90);
+    quand=['DTSTART:'+j+'T'+h.replace(':','')+'00','DTEND:'+d.toLocaleDateString('sv-SE').replaceAll('-','')+'T'+d.toTimeString().slice(0,5).replace(':','')+'00'];
+  }else quand=['DTSTART;VALUE=DATE:'+j];
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//US Gauriac//Postes//FR','BEGIN:VEVENT','UID:match-'+id+'-'+moi.id+'@usgauriac','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d{3}/g,''),...quand,
+    'SUMMARY:'+t(postes+' : '+r.categorie+' contre '+r.adversaire),'END:VEVENT','END:VCALENDAR'].join('\r\n');
+  donner(new File([ics],'match-us-gauriac.ics',{type:'text/calendar'}));
+}
+async function bilan(){
+  const auj=new Date(), an=auj.getMonth()>=7?auj.getFullYear():auj.getFullYear()-1, jour=auj.toLocaleDateString('sv-SE');
+  let tout=[];
+  for(let i=0;;i+=1000){
+    const l=ok(await db.from('affectations').select('*,rencontres!inner(jour,categorie,adversaire)').gte('rencontres.jour',an+'-08-01').lte('rencontres.jour',jour).order('rencontre_id').order('poste').order('membre_id').range(i,i+999));
+    tout=tout.concat(l); if(l.length<1000) break;
+  }
+  if(!tout.length) return alert('Aucun poste tenu pour le moment cette saison.');
+  const lignes=M.filter(m=>m.actif).map(m=>{
+    const l=tout.filter(a=>a.membre_id==m.id), x={Nom:m.nom};
+    P.forEach(p=>x[p.libelle]=l.filter(a=>a.poste==p.code).length);
+    x['dont en aide']=l.filter(a=>a.aidant_de).length; x.Total=l.length; return x;
+  }).sort((a,b)=>b.Total-a.Total);
+  const detail=tout.map(a=>({Date:a.rencontres.jour.split('-').reverse().join('/'),Match:a.rencontres.categorie+' contre '+a.rencontres.adversaire,Poste:P.find(p=>p.code==a.poste).libelle,Nom:nom(a.membre_id),Aide:a.aidant_de?'oui':''}));
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(lignes),'Bilan');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(detail),'Détail');
+  donner(new File([XLSX.write(wb,{type:'array',bookType:'xlsx'})],`bilan-postes-${an}-${an+1}.xlsx`,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
 }
 let edite;
 function editer(id){
