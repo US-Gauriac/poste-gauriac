@@ -20,8 +20,11 @@ nav button{flex:1;border:0}nav .on{background:var(--v);color:#fff}
 .puces{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.puces button{padding:6px 10px;min-width:64px}
 .puces .mien{border:2px solid var(--v);background:#dcefe2;color:#0d5c34}.puces .pris{background:var(--l);opacity:.65}
 .lieu{font-size:13px;background:var(--l);border-radius:20px;padding:2px 8px}summary{min-height:32px;cursor:pointer}
+dialog{width:min(92vw,420px);border:1px solid var(--l);border-radius:10px;background:var(--c);color:var(--t)}dialog select{width:100%}
 </style></head><body>
 <header><h1>US Gauriac, les postes du week-end</h1></header><main id="m">Chargement…</main><nav id="n"></nav>
+<dialog id="ed"><h2>Modifier le match</h2><input id="e_j" type="date"><input id="e_h" type="time"><input id="e_c" placeholder="Catégorie"><input id="e_a" placeholder="Adversaire"><select id="e_d"><option value="1">Domicile</option><option value="0">Extérieur</option></select>
+<p><button class="go" onclick="enregistrer()">Enregistrer</button> <button onclick="ed.close()">Annuler</button></p><button onclick="supprimer()">Supprimer ce match</button></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
@@ -53,7 +56,7 @@ async function charger(){
 }
 function connexion(){
   $('n').innerHTML='';
-  $('m').innerHTML=`<h2>Connexion</h2><input id="nom" placeholder="Prénom et nom (inscription seulement)"><input id="mail" type="email" placeholder="Adresse e-mail"><input id="mdp" type="password" placeholder="Mot de passe (6 caractères minimum)"><button class="go" onclick="entrer(0)">Se connecter</button> <button onclick="entrer(1)">Créer mon compte</button>`;
+  $('m').innerHTML=`<h2>Connexion</h2><input id="nom" placeholder="Prénom et nom (inscription seulement)"><input id="mail" type="email" placeholder="Adresse e-mail"><input id="mdp" type="password" placeholder="Mot de passe (6 caractères minimum)"><button class="go" onclick="entrer(0)">Se connecter</button> <button onclick="entrer(1)">Créer mon compte</button><p><button onclick="alert('Demandez à un responsable du club un mot de passe provisoire. Vous pourrez ensuite le changer dans Mon compte.')">Mot de passe oublié ?</button></p>`;
 }
 async function entrer(nouveau){
   const c={email:$('mail').value.trim(),password:$('mdp').value};
@@ -64,9 +67,11 @@ async function entrer(nouveau){
 async function sortir(){if(window.OneSignal?.logout)await OneSignal.logout().catch(()=>{});await db.auth.signOut();location.reload()}
 
 const COURT={arbitre:'Arb.',emarque:'Marq.',chrono:'Chrono',delegue:'Salle',buvette:'Buvette'}, ouverts=new Set();
+const hfr=r=>r.heure&&!r.heure.startsWith('00:00')?r.heure.slice(0,5):'';
 function carte(r){
-  const titre=`<h3>${esc(r.heure?.slice(0,5))} ${esc(r.categorie)} contre ${esc(r.adversaire)} <span class="lieu">${r.domicile?'Domicile':'Extérieur'}</span></h3>`;
-  if(!r.domicile) return `<article class="ext">${titre}</article>`;
+  const titre=`<h3>${esc(hfr(r)||'Horaire à confirmer')} · ${esc(r.categorie)} contre ${esc(r.adversaire)} <span class="lieu">${r.domicile?'Domicile':'Extérieur'}</span></h3>`;
+  const modif=moi.admin?`<button onclick="editer(${r.id})">Modifier le match</button>`:'';
+  if(!r.domicile) return `<article class="ext">${titre}${modif}</article>`;
   let boutons='', detail='';
   for(const p of P){
     const l=A.filter(a=>a.rencontre_id==r.id&&a.poste==p.code).sort((x,y)=>x.membre_id.localeCompare(y.membre_id));
@@ -89,7 +94,7 @@ function carte(r){
       else boutons+=`<button onclick="poste(${r.id},'${p.code}',1)">${lib}</button>`;
     }
   }
-  return `<article>${titre}<div class="puces">${boutons}</div><details ${ouverts.has(r.id)?'open':''} ontoggle="this.open?ouverts.add(${r.id}):ouverts.delete(${r.id})"><summary>Voir les noms</summary>${detail}<button onclick="partager(${r.id})">Partager la composition</button>${moi.admin?` <button onclick="officiels(${r.id},${!r.officiels})">${r.officiels?'Retirer les arbitres officiels':'Mettre des arbitres officiels'}</button>`:''}</details></article>`;
+  return `<article>${titre}<div class="puces">${boutons}</div><details ${ouverts.has(r.id)?'open':''} ontoggle="this.open?ouverts.add(${r.id}):ouverts.delete(${r.id})"><summary>Voir les noms</summary>${detail}<button onclick="partager(${r.id})">Partager la composition</button>${moi.admin?` <button onclick="officiels(${r.id},${!r.officiels})">${r.officiels?'Retirer les arbitres officiels':'Mettre des arbitres officiels'}</button>`:''}</details>${modif}</article>`;
 }
 async function officiels(id,oui){
   if(oui&&!confirm('Mettre des arbitres officiels ? Les personnes inscrites à l’arbitrage sur ce match seront retirées.'))return;
@@ -109,20 +114,21 @@ async function poste(id,code,prendre){
 }
 function partager(id){
   const r=R.find(x=>x.id==id);
-  const text=`${r.categorie} contre ${r.adversaire}, ${jourFr(r.jour)} ${r.heure?.slice(0,5)||''}\n`+P.map(p=>p.libelle+' : '+(p.code=='arbitre'&&r.officiels?'officiels':A.filter(a=>a.rencontre_id==id&&a.poste==p.code).map(a=>M.find(x=>x.id==a.membre_id)?.nom).join(', ')||'à pourvoir')).join('\n');
+  const text=`${r.categorie} contre ${r.adversaire}, ${jourFr(r.jour)} ${hfr(r)||'(horaire à confirmer)'}\n`+P.map(p=>p.libelle+' : '+(p.code=='arbitre'&&r.officiels?'officiels':A.filter(a=>a.rencontre_id==id&&a.poste==p.code).map(a=>M.find(x=>x.id==a.membre_id)?.nom).join(', ')||'à pourvoir')).join('\n');
   navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>alert('Composition copiée'));
 }
 async function afficher(){
   $('n').innerHTML=[['matchs','Matchs'],['miens','Mes postes'],['club',moi.admin?'Espace club':'Mon compte']].map(([k,t])=>`<button class="${vue==k?'on':''}" onclick="vue='${k}';afficher()">${t}</button>`).join('');
   if(vue=='matchs') return $('m').innerHTML=liste(R);
   if(vue=='miens') return $('m').innerHTML=liste(R.filter(r=>A.some(a=>a.rencontre_id==r.id&&a.membre_id==moi.id)));
-  let h=`<h2>Mon compte</h2><p>${esc(moi.nom)}</p><button class="go" onclick="OneSignalDeferred.push(o=>o.Notifications.requestPermission())">Activer les notifications</button> <button onclick="sortir()">Se déconnecter</button>`;
+  let h=`<h2>Mon compte</h2><p>${esc(moi.nom)}</p><button class="go" onclick="OneSignalDeferred.push(o=>o.Notifications.requestPermission())">Activer les notifications</button> <button onclick="sortir()">Se déconnecter</button><input id="new" type="password" placeholder="Nouveau mot de passe (6 caractères minimum)"><button onclick="changer()">Changer mon mot de passe</button>`;
   if(moi.admin){
     const J=ok(await db.from('journal').select().order('id',{ascending:false}).limit(20));
     h+='<h2>Inscriptions à valider</h2>'+M.filter(x=>!x.actif).map(x=>`<div class="p">${esc(x.nom)}<button onclick="valider('${x.id}')">Valider</button></div>`).join('')
     +'<h2>Importer le fichier des rencontres</h2><input type="file" accept=".xlsx,.xls,.csv" onchange="importerExcel(this)">'
     +'<h2>Ajouter des matchs</h2><p>Une ligne par match : date ; heure ; catégorie ; adversaire ; D ou E</p><textarea id="imp" rows="5" placeholder="09/01/2027;14:00;U13;Nom du club;D"></textarea><button class="go" onclick="importer()">Ajouter les matchs</button>'
     +'<h2>Participation</h2>'+M.filter(x=>x.actif).map(x=>[x.nom,A.filter(a=>a.membre_id==x.id).length]).sort((a,b)=>b[1]-a[1]).map(([n,c])=>`<div class="p">${esc(n)}<b>${c} poste(s)</b></div>`).join('')
+    +'<h2>Mots de passe oubliés</h2>'+M.filter(x=>x.actif&&!x.admin).map(x=>`<div class="p">${esc(x.nom)}<button onclick="reinit('${x.id}')">Mot de passe provisoire</button></div>`).join('')
     +'<h2>Derniers mouvements</h2>'+J.map(x=>`<div class="p">${esc(x.texte)}</div>`).join('');
   }
   $('m').innerHTML=h;
@@ -183,7 +189,36 @@ async function importerExcel(champ){
   }catch(e){alert('Import impossible : '+e.message)}
   finally{champ.value=''}
 }
-function actualiser(){if(moi&&!document.hidden&&navigator.onLine&&!$('imp')?.value)charger()}
+let edite;
+function editer(id){
+  const r=R.find(x=>x.id==id); edite=id;
+  $('e_j').value=r.jour; $('e_h').value=hfr(r); $('e_c').value=r.categorie; $('e_a').value=r.adversaire; $('e_d').value=r.domicile?'1':'0';
+  $('ed').showModal();
+}
+async function enregistrer(){
+  const x={jour:$('e_j').value,heure:$('e_h').value||null,categorie:$('e_c').value.trim(),adversaire:$('e_a').value.trim(),domicile:$('e_d').value=='1'};
+  if(!x.jour||!x.categorie||!x.adversaire) return alert('Date, catégorie et adversaire sont obligatoires.');
+  if(!x.domicile&&A.some(a=>a.rencontre_id==edite)&&!confirm('Passer à l’extérieur retirera les personnes inscrites. Continuer ?'))return;
+  const r=await db.from('rencontres').update(x).eq('id',edite);
+  if(r.error) return alert(r.error.message); $('ed').close(); charger();
+}
+async function supprimer(){
+  if(!confirm('Supprimer ce match et ses inscriptions ? Les inscrits seront prévenus.'))return;
+  const r=await db.from('rencontres').delete().eq('id',edite);
+  if(r.error) return alert(r.error.message); $('ed').close(); charger();
+}
+async function changer(){
+  const r=await db.auth.updateUser({password:$('new').value});
+  if(r.error) return alert(r.error.message); $('new').value=''; alert('Mot de passe modifié.');
+}
+async function reinit(id){
+  const nom=M.find(x=>x.id==id).nom;
+  if(!confirm('Créer un mot de passe provisoire pour '+nom+' ? L’ancien ne fonctionnera plus.'))return;
+  const r=await db.rpc('nouveau_mot_de_passe',{cible:id});
+  if(r.error) return alert(r.error.message);
+  prompt('Mot de passe provisoire de '+nom+' (à copier et transmettre) :',r.data);
+}
+function actualiser(){if(moi&&!document.hidden&&navigator.onLine&&!$('imp')?.value&&!$('new')?.value)charger()}
 setInterval(actualiser,30000);
 document.addEventListener('visibilitychange',actualiser);
 charger();
