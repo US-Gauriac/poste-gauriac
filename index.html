@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Postes US Gauriac</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0d5c34"><link rel="apple-touch-icon" href="icon-192.png">
+<title>Postes US Gauriac</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0d5c34"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
 <style>
 :root{--v:#0d5c34;--o:#f28c1b;--f:#fff;--c:#fff;--t:#14261c;--l:#cfdcd3;color-scheme:light dark}
@@ -21,8 +21,9 @@ nav button{flex:1;border:0}nav .on{background:var(--v);color:#fff}
 .puces .mien{border:2px solid var(--v);background:#dcefe2;color:#0d5c34}.puces .pris{background:var(--l);opacity:.65}
 .lieu{font-size:13px;background:var(--l);border-radius:20px;padding:2px 8px}summary{min-height:32px;cursor:pointer}
 dialog{width:min(92vw,420px);border:1px solid var(--l);border-radius:10px;background:var(--c);color:var(--t)}dialog select{width:100%}
+header{display:flex;align-items:center;gap:12px}header img{width:64px;height:64px;border-radius:12px;background:#fff;flex:none}
 </style></head><body>
-<header><h1>US Gauriac, les postes du week-end</h1></header><main id="m">Chargement…</main><nav id="n"></nav>
+<header><img src="logo.png" alt="Logo US Gauriac"><h1>US Gauriac, les postes du week-end</h1></header><main id="m">Chargement…</main><nav id="n"></nav>
 <dialog id="ed"><h2>Modifier le match</h2><input id="e_j" type="date"><input id="e_h" type="time"><input id="e_c" placeholder="Catégorie"><input id="e_a" placeholder="Adversaire"><select id="e_d"><option value="1">Domicile</option><option value="0">Extérieur</option></select>
 <p><button class="go" onclick="enregistrer()">Enregistrer</button> <button onclick="ed.close()">Annuler</button></p><button onclick="supprimer()">Supprimer ce match</button></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
