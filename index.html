@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Postes US Gauriac</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0d5c34"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
+<title>Main Forte</title><meta name="apple-mobile-web-app-title" content="Main Forte"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0d5c34"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
 <style>
 :root{--v:#0d5c34;--o:#f28c1b;--f:#fff;--c:#fff;--t:#14261c;--l:#cfdcd3;color-scheme:light dark}
@@ -37,7 +37,7 @@ article.ext>button{margin-top:10px}
 #d_al input{width:auto;min-height:0;margin-right:8px;transform:scale(1.4)}#d_al{display:block;padding:8px 4px}#d_al[hidden]{display:none}
 .mon .quand{font:700 18px 'Barlow Condensed',sans-serif}.mon .quoi{font:700 30px 'Barlow Condensed',sans-serif}.mon button{margin-top:10px}
 </style></head><body>
-<header><img src="logo.png" alt="Logo US Gauriac"><h1>US Gauriac, les postes du week-end</h1></header><main id="m">Chargement…</main><nav id="n"></nav>
+<header><img src="logo.png" alt="Logo US Gauriac"><div><h1>Main Forte</h1><span>Gauriac Team</span></div></header><main id="m">Chargement…</main><nav id="n"></nav>
 <dialog id="ai"><h2>Prendre ce poste</h2><p><button onclick="prendre(false)">Sans aide</button> <button class="aide" onclick="prendre(true)">Avec aide</button></p><button onclick="ai.close()">Annuler</button></dialog>
 <dialog id="de"><h2>Inscrire quelqu’un</h2><select id="d_m"></select><select id="d_p" onchange="caseAide()"></select><label id="d_al"><input type="checkbox" id="d_a"> Avec demande d’aide</label><p><button class="go" onclick="attribuer()">Inscrire</button> <button onclick="de.close()">Fermer</button></p><div id="d_l"></div></dialog>
 <dialog id="co"><h2>Gérer le compte</h2><p id="co_m"></p><input id="co_n" placeholder="Prénom et nom"><button class="go" onclick="renommer()">Enregistrer le nom</button><div id="co_a"></div><p><button onclick="co.close()">Fermer</button></p></dialog>
